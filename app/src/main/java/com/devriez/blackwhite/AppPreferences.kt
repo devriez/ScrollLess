@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
+import org.json.JSONArray
 import java.time.LocalDate
+import java.time.LocalTime
 
 private val Context.dataStore by preferencesDataStore(name = "blackwhite_settings")
 
@@ -27,7 +29,9 @@ enum class QuickFilterStyle {
 
 data class DaySchedule(
     val startHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
-    val endHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR
+    val startMinute: Int = 0,
+    val endHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR,
+    val endMinute: Int = 0
 )
 
 data class DailyBreakStats(
@@ -98,15 +102,25 @@ data class BlackWhiteSettings(
         return (DAILY_PAUSE_LIMIT - pauseCountToday).coerceAtLeast(0)
     }
 
-    fun isWithinSchedule(hour: Int, dayOfWeek: Int = LocalDate.now().dayOfWeek.value): Boolean {
+    fun isWithinSchedule(
+        time: LocalTime = LocalTime.now(),
+        dayOfWeek: Int = LocalDate.now().dayOfWeek.value
+    ): Boolean {
         if (!isPro || !scheduleEnabled) return true
         if (scheduleOverrideDateEpochDay == LocalDate.now().toEpochDay()) return true
-        val daySchedule = daySchedules[dayOfWeek] ?: DaySchedule(scheduleStartHour, scheduleEndHour)
-        return if (daySchedule.startHour <= daySchedule.endHour) {
-            hour in daySchedule.startHour until daySchedule.endHour
+        val daySchedule = daySchedules[dayOfWeek] ?: DaySchedule(scheduleStartHour, 0, scheduleEndHour, 0)
+        val startMinutes = daySchedule.startHour * 60 + daySchedule.startMinute
+        val endMinutes = daySchedule.endHour * 60 + daySchedule.endMinute
+        val currentMinutes = time.hour * 60 + time.minute
+        return if (startMinutes <= endMinutes) {
+            currentMinutes in startMinutes until endMinutes
         } else {
-            hour >= daySchedule.startHour || hour < daySchedule.endHour
+            currentMinutes >= startMinutes || currentMinutes < endMinutes
         }
+    }
+
+    fun isWithinSchedule(hour: Int, dayOfWeek: Int): Boolean {
+        return isWithinSchedule(LocalTime.of(hour.coerceIn(0, 23), 0), dayOfWeek)
     }
 
     companion object {
@@ -163,6 +177,7 @@ class SettingsStore(private val context: Context) {
         val protectionToday = longPreferencesKey("protection_today")
         val introDismissed = booleanPreferencesKey("intro_dismissed")
         val firstLaunchPreview = booleanPreferencesKey("first_launch_preview")
+        val firstLaunchBackup = stringPreferencesKey("first_launch_backup")
         val testStatsEnabled = booleanPreferencesKey("test_stats_enabled")
         val debugStatus = stringPreferencesKey("debug_status")
     }
@@ -237,14 +252,29 @@ class SettingsStore(private val context: Context) {
     suspend fun setFirstLaunchPreview(enabled: Boolean) {
         val today = LocalDate.now().toEpochDay()
         context.dataStore.edit { prefs ->
-            prefs[Keys.firstLaunchPreview] = enabled
-            if (enabled) {
+            if (enabled && prefs[Keys.firstLaunchPreview] != true) {
+                val backup = JSONObject()
+                prefs.asMap().forEach { (key, value) ->
+                    val entry = JSONObject()
+                    when (value) {
+                        is Boolean -> entry.put("type", "boolean").put("value", value)
+                        is Int -> entry.put("type", "int").put("value", value)
+                        is Long -> entry.put("type", "long").put("value", value)
+                        is String -> entry.put("type", "string").put("value", value)
+                        is Set<*> -> entry.put("type", "strings").put("value", JSONArray(value.toList()))
+                        else -> return@forEach
+                    }
+                    backup.put(key.name, entry)
+                }
+                prefs[Keys.firstLaunchBackup] = backup.toString()
+                prefs[Keys.firstLaunchPreview] = true
                 prefs[Keys.selectedPackages] = emptySet()
                 prefs[Keys.filterMode] = FilterMode.Quick.name
                 prefs[Keys.isPro] = false
                 prefs[Keys.appEnabled] = true
                 prefs[Keys.appDisabledDate] = 0L
                 prefs[Keys.scheduleOverrideDate] = 0L
+                prefs[Keys.quickOverlayAlpha] = BlackWhiteSettings.DEFAULT_QUICK_OVERLAY_ALPHA
                 prefs[Keys.quickFilterStyle] = QuickFilterStyle.Dark.name
                 prefs[Keys.pausedUntil] = 0L
                 prefs[Keys.pauseCountDate] = today
@@ -257,6 +287,9 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.activeSelectedPackage] = ""
                 prefs[Keys.breakHistory] = ""
                 prefs[Keys.scheduleEnabled] = false
+                prefs.remove(Keys.scheduleStartHour)
+                prefs.remove(Keys.scheduleEndHour)
+                prefs.remove(Keys.daySchedules)
                 prefs[Keys.usageDate] = today
                 prefs[Keys.usageToday] = ""
                 prefs[Keys.usageYesterday] = ""
@@ -269,6 +302,27 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.introDismissed] = false
                 prefs[Keys.testStatsEnabled] = false
                 prefs[Keys.debugStatus] = ""
+            } else if (!enabled) {
+                val backup = prefs[Keys.firstLaunchBackup]
+                if (backup != null) {
+                    val saved = JSONObject(backup)
+                    prefs.clear()
+                    saved.keys().forEach { name ->
+                        val entry = saved.getJSONObject(name)
+                        when (entry.getString("type")) {
+                            "boolean" -> prefs[booleanPreferencesKey(name)] = entry.getBoolean("value")
+                            "int" -> prefs[intPreferencesKey(name)] = entry.getInt("value")
+                            "long" -> prefs[longPreferencesKey(name)] = entry.getLong("value")
+                            "string" -> prefs[stringPreferencesKey(name)] = entry.getString("value")
+                            "strings" -> {
+                                val values = entry.getJSONArray("value")
+                                prefs[stringSetPreferencesKey(name)] = (0 until values.length()).map { values.getString(it) }.toSet()
+                            }
+                        }
+                    }
+                }
+                prefs[Keys.firstLaunchPreview] = false
+                prefs.remove(Keys.firstLaunchBackup)
             }
         }
     }
@@ -319,7 +373,13 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.scheduleEndHour] = hour.coerceIn(0, 23) }
     }
 
-    suspend fun setScheduleForDay(dayOfWeek: Int, startHour: Int, endHour: Int) {
+    suspend fun setScheduleForDay(
+        dayOfWeek: Int,
+        startHour: Int,
+        startMinute: Int = 0,
+        endHour: Int,
+        endMinute: Int = 0
+    ) {
         val safeDay = dayOfWeek.coerceIn(1, 7)
         context.dataStore.edit { prefs ->
             val schedules = decodeDaySchedules(
@@ -327,12 +387,23 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.scheduleStartHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
                 prefs[Keys.scheduleEndHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR
             ).toMutableMap()
-            schedules[safeDay] = DaySchedule(startHour.coerceIn(0, 23), endHour.coerceIn(0, 23))
+            schedules[safeDay] = DaySchedule(
+                startHour.coerceIn(0, 23),
+                startMinute.coerceIn(0, 59),
+                endHour.coerceIn(0, 23),
+                endMinute.coerceIn(0, 59)
+            )
             prefs[Keys.daySchedules] = encodeDaySchedules(schedules)
         }
     }
 
-    suspend fun setScheduleForDays(days: Set<Int>, startHour: Int, endHour: Int) {
+    suspend fun setScheduleForDays(
+        days: Set<Int>,
+        startHour: Int,
+        startMinute: Int = 0,
+        endHour: Int,
+        endMinute: Int = 0
+    ) {
         if (days.isEmpty()) return
         context.dataStore.edit { prefs ->
             val schedules = decodeDaySchedules(
@@ -340,7 +411,12 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.scheduleStartHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
                 prefs[Keys.scheduleEndHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR
             ).toMutableMap()
-            val schedule = DaySchedule(startHour.coerceIn(0, 23), endHour.coerceIn(0, 23))
+            val schedule = DaySchedule(
+                startHour.coerceIn(0, 23),
+                startMinute.coerceIn(0, 59),
+                endHour.coerceIn(0, 23),
+                endMinute.coerceIn(0, 59)
+            )
             days.forEach { day -> schedules[day.coerceIn(1, 7)] = schedule }
             prefs[Keys.daySchedules] = encodeDaySchedules(schedules)
         }
@@ -641,7 +717,7 @@ private fun Map<Long, Map<String, Long>>.totalUsageByPackage(): Map<String, Long
 
 private fun decodeDaySchedules(raw: String, fallbackStartHour: Int, fallbackEndHour: Int): Map<Int, DaySchedule> {
     val fallback = (1..7).associateWith {
-        DaySchedule(fallbackStartHour.coerceIn(0, 23), fallbackEndHour.coerceIn(0, 23))
+        DaySchedule(fallbackStartHour.coerceIn(0, 23), 0, fallbackEndHour.coerceIn(0, 23), 0)
     }
     if (raw.isBlank()) return fallback
     return runCatching {
@@ -651,8 +727,10 @@ private fun decodeDaySchedules(raw: String, fallbackStartHour: Int, fallbackEndH
             DaySchedule(
                 startHour = dayJson?.optInt("start", fallbackStartHour)?.coerceIn(0, 23)
                     ?: fallbackStartHour.coerceIn(0, 23),
+                startMinute = dayJson?.optInt("startMin", 0)?.coerceIn(0, 59) ?: 0,
                 endHour = dayJson?.optInt("end", fallbackEndHour)?.coerceIn(0, 23)
-                    ?: fallbackEndHour.coerceIn(0, 23)
+                    ?: fallbackEndHour.coerceIn(0, 23),
+                endMinute = dayJson?.optInt("endMin", 0)?.coerceIn(0, 59) ?: 0
             )
         }
     }.getOrDefault(fallback)
@@ -666,7 +744,9 @@ private fun encodeDaySchedules(values: Map<Int, DaySchedule>): String {
             day.toString(),
             JSONObject()
                 .put("start", schedule.startHour.coerceIn(0, 23))
+                .put("startMin", schedule.startMinute.coerceIn(0, 59))
                 .put("end", schedule.endHour.coerceIn(0, 23))
+                .put("endMin", schedule.endMinute.coerceIn(0, 59))
         )
     }
     return json.toString()

@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
@@ -39,6 +40,9 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     private var lastPublishedActivePackageName: String? = null
     private var filterRampPackageName: String? = null
     private var filterRampStartedAtMillis: Long = 0L
+    private var filterRampElapsedMillis: Long = 0L
+    private data class PausedRamp(val elapsedMillis: Long, val closedAtMillis: Long)
+    private val pausedRamps = mutableMapOf<String, PausedRamp>()
     private var overlayRampJob: Job? = null
 
     override fun onServiceConnected() {
@@ -139,7 +143,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
             currentSettings.isAppEnabled &&
             !currentSettings.isPaused() &&
             !currentSettings.isPackageAllowed(foregroundPackageName) &&
-            currentSettings.isWithinSchedule(LocalTime.now().hour, LocalDate.now().dayOfWeek.value)
+            currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value)
         writeDebugStatus(
             decision = if (shouldEnable) "enable/keep" else "schedule clear",
             foregroundPackageName = foregroundPackageName
@@ -178,7 +182,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
             val shouldStillClear = !currentSettings.isAppEnabled ||
                 currentSettings.isPaused() ||
                 currentSettings.isPackageAllowed(selectedForegroundPackage) ||
-                !currentSettings.isWithinSchedule(LocalTime.now().hour, LocalDate.now().dayOfWeek.value) ||
+                !currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value) ||
                 selectedForegroundPackage == null
             writeDebugStatus(
                 decision = if (shouldStillClear) "clear" else "keep after delay",
@@ -340,8 +344,17 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
 
     private fun startOrResetFilterRamp(packageName: String) {
         if (filterRampPackageName != packageName) {
+            stopFilterRamp()
+            val now = SystemClock.elapsedRealtime()
+            val previous = pausedRamps.remove(packageName)
+            filterRampElapsedMillis = if (previous != null && now - previous.closedAtMillis < RAMP_RESET_DELAY_MS) {
+                previous.elapsedMillis
+            } else {
+                0L
+            }
+            pausedRamps.entries.removeAll { now - it.value.closedAtMillis >= RAMP_RESET_DELAY_MS }
             filterRampPackageName = packageName
-            filterRampStartedAtMillis = System.currentTimeMillis()
+            filterRampStartedAtMillis = now
         }
         if (overlayRampJob?.isActive == true) return
         overlayRampJob = scope.launch {
@@ -355,14 +368,21 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     private fun stopFilterRamp() {
         overlayRampJob?.cancel()
         overlayRampJob = null
+        val now = SystemClock.elapsedRealtime()
+        filterRampPackageName?.let { packageName ->
+            val elapsed = (filterRampElapsedMillis + now - filterRampStartedAtMillis)
+                .coerceIn(0L, OVERLAY_RAMP_DURATION_MS)
+            pausedRamps[packageName] = PausedRamp(elapsed, now)
+        }
         filterRampPackageName = null
         filterRampStartedAtMillis = 0L
+        filterRampElapsedMillis = 0L
     }
 
     private fun filterRampProgress(): Float {
-        val startedAt = filterRampStartedAtMillis
-        if (startedAt <= 0L) return 0f
-        val raw = ((System.currentTimeMillis() - startedAt).toFloat() / OVERLAY_RAMP_DURATION_MS)
+        if (filterRampPackageName == null) return 0f
+        val elapsed = filterRampElapsedMillis + SystemClock.elapsedRealtime() - filterRampStartedAtMillis
+        val raw = (elapsed.toFloat() / OVERLAY_RAMP_DURATION_MS)
             .coerceIn(0f, 1f)
         return raw * raw * (3f - 2f * raw)
     }
@@ -414,12 +434,13 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         private const val FILTER_CLEAR_DELAY_MS = 100L
         private const val PROTECTION_FLUSH_INTERVAL_MS = 5_000L
         private const val STICKY_FALLBACK_MS = 5_000L
-        private const val OVERLAY_RAMP_UPDATE_MS = 5_000L
+        private const val OVERLAY_RAMP_UPDATE_MS = 1_000L
         private const val OVERLAY_RAMP_DURATION_MS = 120_000L
+        private const val RAMP_RESET_DELAY_MS = 60_000L
         private const val LIGHT_FILTER_START_ALPHA = 220
-        private const val LIGHT_FILTER_END_ALPHA = 248
+        private const val LIGHT_FILTER_END_ALPHA = 255
         private const val DARK_FILTER_START_ALPHA = 205
-        private const val DARK_FILTER_END_ALPHA = 238
+        private const val DARK_FILTER_END_ALPHA = 255
     }
 
     private fun String?.isRegularNonSelectedApp(): Boolean {

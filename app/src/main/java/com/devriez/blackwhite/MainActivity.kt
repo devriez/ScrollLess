@@ -18,6 +18,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,6 +35,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.Icons
@@ -71,11 +75,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -174,6 +180,7 @@ fun BlackWhiteApp() {
     val store = remember { SettingsStore(context.applicationContext) }
     val settings by store.settings.collectAsState(initial = BlackWhiteSettings())
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var permissionSnapshot by remember { mutableStateOf(PermissionSnapshot.from(context)) }
     var systemUsage by remember { mutableStateOf(SystemUsageSnapshot()) }
@@ -204,7 +211,7 @@ fun BlackWhiteApp() {
         apps.alphabeticalExcept(selectedPackageNames + recommendedPackageNames)
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(settings.firstLaunchPreview, firstLaunchHistoryRequested) {
         apps = withContext(Dispatchers.IO) { context.loadLaunchableApps() }
         while (true) {
             nowMillis = System.currentTimeMillis()
@@ -278,6 +285,7 @@ fun BlackWhiteApp() {
         }
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(currentScreen) {
@@ -413,18 +421,6 @@ fun BlackWhiteApp() {
                     }
 
                     item {
-                        Spacer(Modifier.height(96.dp))
-                    }
-
-                    item {
-                        Spacer(Modifier.height(96.dp))
-                    }
-
-                    item {
-                        Spacer(Modifier.height(96.dp))
-                    }
-
-                    item {
                         DeveloperProCard(
                             settings = settings,
                             onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
@@ -433,7 +429,10 @@ fun BlackWhiteApp() {
                                 heroNotice = ""
                                 candidateNotice = ""
                                 firstLaunchHistoryRequested = false
-                                scope.launch { store.setFirstLaunchPreview(enabled) }
+                                scope.launch {
+                                    store.setFirstLaunchPreview(enabled)
+                                    if (enabled) listState.animateScrollToItem(0)
+                                }
                             }
                         )
                     }
@@ -652,8 +651,8 @@ fun BlackWhiteApp() {
                             settings = settings,
                             onOpenPro = { currentScreen = AppScreen.Pro },
                             onScheduleChange = { enabled -> scope.launch { store.setScheduleEnabled(enabled) } },
-                            onScheduleForDaysChange = { days, start, end ->
-                                scope.launch { store.setScheduleForDays(days, start, end) }
+                            onScheduleForDaysChange = { days, startHour, startMinute, endHour, endMinute ->
+                                scope.launch { store.setScheduleForDays(days, startHour, startMinute, endHour, endMinute) }
                             }
                         )
                     }
@@ -2180,7 +2179,7 @@ private fun ScheduleCard(
     settings: BlackWhiteSettings,
     onOpenPro: () -> Unit,
     onScheduleChange: (Boolean) -> Unit,
-    onScheduleForDaysChange: (Set<Int>, Int, Int) -> Unit
+    onScheduleForDaysChange: (Set<Int>, Int, Int, Int, Int) -> Unit
 ) {
     val weekdaySchedule = settings.daySchedules[1] ?: DaySchedule()
     val weekendSchedule = settings.daySchedules[6] ?: DaySchedule()
@@ -2222,13 +2221,17 @@ private fun ScheduleCard(
             ScheduleGroupRow(
                 label = "Будни",
                 schedule = weekdaySchedule,
-                onScheduleChange = { start, end -> onScheduleForDaysChange(WeekdayScheduleDays, start, end) }
+                onScheduleChange = { startHour, startMinute, endHour, endMinute ->
+                    onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
+                }
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
             ScheduleGroupRow(
                 label = "Выходные",
                 schedule = weekendSchedule,
-                onScheduleChange = { start, end -> onScheduleForDaysChange(WeekendScheduleDays, start, end) }
+                onScheduleChange = { startHour, startMinute, endHour, endMinute ->
+                    onScheduleForDaysChange(WeekendScheduleDays, startHour, startMinute, endHour, endMinute)
+                }
             )
         }
     }
@@ -2244,7 +2247,7 @@ private fun DeveloperProCard(
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Developer Pro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Инструменты разработчика · Pro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     if (settings.isPro) {
                         "Платная версия для теста: без лимита приложений и с расписанием."
@@ -2282,9 +2285,9 @@ private fun DeveloperProCard(
                 Text("Режим первого запуска", fontWeight = FontWeight.Medium)
                 Text(
                     if (settings.firstLaunchPreview) {
-                        "Системная история временно скрыта, данные ScrollLess сброшены."
+                        "Тестовый первый запуск включён. Выключи режим, чтобы вернуть свои данные."
                     } else {
-                        "Показывает приложение как после чистой установки."
+                        "Показывает приветствие и состояние после установки, сохраняя текущие данные."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF444444)
@@ -2298,46 +2301,255 @@ private fun DeveloperProCard(
     }
 }
 
+private enum class TimePickerTarget {
+    Start,
+    End
+}
+
 @Composable
 private fun ScheduleGroupRow(
     label: String,
     schedule: DaySchedule,
-    onScheduleChange: (Int, Int) -> Unit
+    onScheduleChange: (Int, Int, Int, Int) -> Unit
 ) {
+    var activeTimePickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
+
     Column {
         Text(
-            "$label: ${schedule.startHour.asHour()} - ${schedule.endHour.asHour()}",
+            "$label: ${formatTime(schedule.startHour, schedule.startMinute)} – ${formatTime(schedule.endHour, schedule.endMinute)}",
             fontWeight = FontWeight.Medium
         )
-        Spacer(Modifier.height(4.dp))
-        ScheduleTimeRow(
-            label = "Начало",
-            hour = schedule.startHour,
-            onHourChange = { next -> onScheduleChange(next, schedule.endHour) }
-        )
-        Spacer(Modifier.height(4.dp))
-        ScheduleTimeRow(
-            label = "Конец",
-            hour = schedule.endHour,
-            onHourChange = { next -> onScheduleChange(schedule.startHour, next) }
-        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ScheduleTimeButton(
+                label = "Начало",
+                hour = schedule.startHour,
+                minute = schedule.startMinute,
+                onClick = { activeTimePickerTarget = TimePickerTarget.Start },
+                modifier = Modifier.weight(1f)
+            )
+            ScheduleTimeButton(
+                label = "Конец",
+                hour = schedule.endHour,
+                minute = schedule.endMinute,
+                onClick = { activeTimePickerTarget = TimePickerTarget.End },
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    when (activeTimePickerTarget) {
+        TimePickerTarget.Start -> {
+            WheelTimePickerDialog(
+                title = "$label · Время начала",
+                initialHour = schedule.startHour,
+                initialMinute = schedule.startMinute,
+                onDismiss = { activeTimePickerTarget = null },
+                onConfirm = { h, m ->
+                    activeTimePickerTarget = null
+                    onScheduleChange(h, m, schedule.endHour, schedule.endMinute)
+                }
+            )
+        }
+        TimePickerTarget.End -> {
+            WheelTimePickerDialog(
+                title = "$label · Время окончания",
+                initialHour = schedule.endHour,
+                initialMinute = schedule.endMinute,
+                onDismiss = { activeTimePickerTarget = null },
+                onConfirm = { h, m ->
+                    activeTimePickerTarget = null
+                    onScheduleChange(schedule.startHour, schedule.startMinute, h, m)
+                }
+            )
+        }
+        null -> {}
     }
 }
 
 @Composable
-private fun ScheduleTimeRow(
+private fun ScheduleTimeButton(
     label: String,
     hour: Int,
-    onHourChange: (Int) -> Unit
+    minute: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(onClick = { onHourChange((hour + 23) % 24) }) {
-            Text("-")
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                "$label: ",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF555555)
+            )
+            Text(
+                formatTime(hour, minute),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF222222)
+            )
         }
-        Text(hour.asHour(), modifier = Modifier.padding(horizontal = 12.dp))
-        OutlinedButton(onClick = { onHourChange((hour + 1) % 24) }) {
-            Text("+")
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WheelTimePickerDialog(
+    title: String,
+    initialHour: Int,
+    initialMinute: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (hour: Int, minute: Int) -> Unit
+) {
+    var selectedHour by remember { mutableIntStateOf(initialHour.coerceIn(0, 23)) }
+    var selectedMinute by remember { mutableIntStateOf(initialMinute.coerceIn(0, 59)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(160.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .background(Color(0xFFEFEFEF))
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    WheelPickerColumn(
+                        items = (0..23).toList(),
+                        initialValue = initialHour,
+                        onValueChange = { selectedHour = it },
+                        formatItem = { it.toString().padStart(2, '0') },
+                        label = "ч",
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        ":",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    WheelPickerColumn(
+                        items = (0..59).toList(),
+                        initialValue = initialMinute,
+                        onValueChange = { selectedMinute = it },
+                        formatItem = { it.toString().padStart(2, '0') },
+                        label = "мин",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedHour, selectedMinute) }
+            ) {
+                Text("Готово")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Отмена")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WheelPickerColumn(
+    items: List<Int>,
+    initialValue: Int,
+    onValueChange: (Int) -> Unit,
+    formatItem: (Int) -> String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val initialIndex = items.indexOf(initialValue).coerceAtLeast(0)
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val snapFlingBehavior = rememberSnapFlingBehavior(listState)
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.isScrollInProgress }
+            .collect { (firstIndex, isScrolling) ->
+                if (!isScrolling) {
+                    val selectedIndex = firstIndex.coerceIn(0, items.lastIndex)
+                    onValueChange(items[selectedIndex])
+                }
+            }
+    }
+
+    Row(
+        modifier = modifier.fillMaxHeight(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LazyColumn(
+            state = listState,
+            flingBehavior = snapFlingBehavior,
+            contentPadding = PaddingValues(vertical = 58.dp),
+            modifier = Modifier
+                .width(64.dp)
+                .fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            itemsIndexed(items) { index, item ->
+                val isSelected = listState.firstVisibleItemIndex == index
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .fillMaxWidth()
+                        .clickable {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(index)
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = formatItem(item),
+                        fontSize = if (isSelected) 22.sp else 16.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        color = if (isSelected) Color(0xFF222222) else Color(0xFF999999)
+                    )
+                }
+            }
+        }
+        if (label.isNotBlank()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF666666),
+                modifier = Modifier.padding(start = 2.dp)
+            )
         }
     }
 }
@@ -2691,12 +2903,14 @@ private fun UsageStatsManager.queryForegroundUsageByEventsDaily(
         .filterValues { it.isNotEmpty() }
 }
 
-private fun Int.asHour(): String {
-    return "${toString().padStart(2, '0')}:00"
+private fun formatTime(hour: Int, minute: Int): String {
+    val h = hour.coerceIn(0, 23).toString().padStart(2, '0')
+    val m = minute.coerceIn(0, 59).toString().padStart(2, '0')
+    return "$h:$m"
 }
 
 private fun DaySchedule.shortRange(): String {
-    return "${startHour.asHour()}-${endHour.asHour()}"
+    return "${formatTime(startHour, startMinute)}-${formatTime(endHour, endMinute)}"
 }
 
 private fun BlackWhiteSettings.withTestStatsSelection(): BlackWhiteSettings {
