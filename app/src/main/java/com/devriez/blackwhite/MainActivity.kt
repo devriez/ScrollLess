@@ -1545,7 +1545,6 @@ private fun UsageDashboard(
 ) {
     if (settings.selectedPackages.isEmpty()) return
     if (baselineAverageDaily <= 0L) return
-    val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
     Spacer(Modifier.height(2.dp))
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
@@ -1586,11 +1585,6 @@ private fun UsageDashboard(
             color = Color(0xFF666666)
         )
     }
-    Spacer(Modifier.height(24.dp))
-    TodayUsageCard(
-        duration = selectedToday,
-        modifier = Modifier.fillMaxWidth()
-    )
     Spacer(Modifier.height(20.dp))
     TodayTimelineCard(
         intervals = systemUsage.todayIntervals,
@@ -1911,31 +1905,7 @@ private fun ProgressComparisonRow(
     }
 }
 
-@Composable
-private fun TodayUsageCard(
-    duration: Long,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                "Сегодня в выбранных приложениях",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF444444)
-            )
-            Text(
-                duration.formatDuration(),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
+
 
 @Composable
 private fun UsageBarChart(
