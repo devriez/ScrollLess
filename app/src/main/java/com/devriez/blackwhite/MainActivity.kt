@@ -1595,7 +1595,6 @@ private fun UsageDashboard(
     TodayTimelineCard(
         intervals = systemUsage.todayIntervals,
         selectedPackages = settings.selectedPackages,
-        appLabels = appLabels,
         nowMillis = System.currentTimeMillis()
     )
     Spacer(Modifier.height(24.dp))
@@ -1606,7 +1605,6 @@ private fun UsageDashboard(
 private fun TodayTimelineCard(
     intervals: List<AppUsageInterval>,
     selectedPackages: Set<String>,
-    appLabels: Map<String, String>,
     nowMillis: Long
 ) {
     val todayStartMillis = remember {
@@ -1618,6 +1616,11 @@ private fun TodayTimelineCard(
     }
 
     val currentMin = ((nowMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
+    val sessionCount = filteredIntervals.size
+    val totalMillis = remember(filteredIntervals) {
+        filteredIntervals.sumOf { (it.endMillis - it.startMillis).coerceAtLeast(0L) }
+    }
+    val avgMillis = if (sessionCount > 0) totalMillis / sessionCount else 0L
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
@@ -1645,6 +1648,49 @@ private fun TodayTimelineCard(
                 )
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Заходов сегодня", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp)
+                        Text(
+                            formatOpensCount(sessionCount),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF222222)
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Средний подход", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp)
+                        Text(
+                            if (sessionCount > 0) formatShortDuration(avgMillis) else "0с",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF222222)
+                        )
+                    }
+                }
+            }
+
             Box(modifier = Modifier.fillMaxWidth().height(36.dp)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val width = size.width
@@ -1662,7 +1708,7 @@ private fun TodayTimelineCard(
                         val startMin = ((interval.startMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
                         val endMin = ((interval.endMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
                         val startX = (startMin / 1440f) * width
-                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 3.dp.toPx())
+                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 4.dp.toPx())
 
                         drawRoundRect(
                             color = Color(0xFF3A6652),
@@ -1706,61 +1752,31 @@ private fun TodayTimelineCard(
                     Text("Сейчас", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
             }
-
-            if (filteredIntervals.isNotEmpty()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Сеансы за сегодня:",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF444444)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    filteredIntervals.take(5).forEach { interval ->
-                        val startText = formatTimestampTime(interval.startMillis)
-                        val endText = formatTimestampTime(interval.endMillis)
-                        val durationMs = (interval.endMillis - interval.startMillis).coerceAtLeast(0L)
-                        val appLabel = appLabels[interval.packageName] ?: interval.packageName
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.White, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                appLabel,
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                "$startText – $endText (${durationMs.formatDuration()})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF666666)
-                            )
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    "Сегодня выбранные приложения еще не открывались.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF666666)
-                )
-            }
         }
     }
 }
 
-private fun formatTimestampTime(timestampMillis: Long): String {
-    val localTime = Instant.ofEpochMilli(timestampMillis)
-        .atZone(ZoneId.systemDefault())
-        .toLocalTime()
-    val h = localTime.hour.toString().padStart(2, '0')
-    val m = localTime.minute.toString().padStart(2, '0')
-    return "$h:$m"
+private fun formatOpensCount(count: Int): String {
+    if (count <= 0) return "0 раз"
+    val rem10 = count % 10
+    val rem100 = count % 100
+    return when {
+        rem100 in 11..14 -> "$count раз"
+        rem10 == 1 -> "$count раз"
+        rem10 in 2..4 -> "$count раза"
+        else -> "$count раз"
+    }
+}
+
+private fun formatShortDuration(millis: Long): String {
+    val totalSeconds = (millis / 1_000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return when {
+        minutes > 0L && seconds > 0L -> "${minutes}м ${seconds}с"
+        minutes > 0L -> "${minutes}м"
+        else -> "${seconds}с"
+    }
 }
 
 @Composable
@@ -3091,7 +3107,7 @@ private fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMilli
         val packageName = foregroundPackageName ?: return
         val start = foregroundStartedAt.coerceAtLeast(startMillis)
         val end = atMillis.coerceAtMost(endMillis)
-        if (end - start >= 5_000L) {
+        if (end - start >= 3_000L) {
             intervals.add(AppUsageInterval(packageName, start, end))
         }
         foregroundPackageName = null
