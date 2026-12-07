@@ -2256,7 +2256,6 @@ private fun ScheduleCard(
             Spacer(Modifier.height(16.dp))
             ScheduleGroupRow(
                 label = "Будни",
-                dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт"),
                 schedule = weekdaySchedule,
                 onScheduleChange = { startHour, startMinute, endHour, endMinute ->
                     onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
@@ -2265,7 +2264,6 @@ private fun ScheduleCard(
             Spacer(Modifier.height(20.dp))
             ScheduleGroupRow(
                 label = "Выходные",
-                dayLabels = listOf("Сб", "Вс"),
                 schedule = weekendSchedule,
                 onScheduleChange = { startHour, startMinute, endHour, endMinute ->
                     onScheduleForDaysChange(WeekendScheduleDays, startHour, startMinute, endHour, endMinute)
@@ -2347,7 +2345,6 @@ private enum class TimePickerTarget {
 @Composable
 private fun ScheduleGroupRow(
     label: String,
-    dayLabels: List<String>,
     schedule: DaySchedule,
     onScheduleChange: (Int, Int, Int, Int) -> Unit
 ) {
@@ -2356,35 +2353,11 @@ private fun ScheduleGroupRow(
     val endMin = schedule.endHour * 60 + schedule.endMinute
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            dayLabels.forEach { dayLabel ->
-                Box(
-                    modifier = Modifier
-                        .background(Color(0xFF222222), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        dayLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp
-                    )
-                }
-            }
-        }
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
