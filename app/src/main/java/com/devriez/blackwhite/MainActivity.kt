@@ -1548,19 +1548,19 @@ private fun UsageDashboard(
 
     val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
 
-    // --- PART 1: TODAY's Activity ---
-    TodayTimelineCard(
-        totalTodayDuration = selectedToday,
-        intervals = systemUsage.todayIntervals,
-        pauseIntervals = settings.todayPauseIntervals,
-        selectedPackages = settings.selectedPackages,
-        nowMillis = System.currentTimeMillis()
-    )
+    if (!showTrend) {
+        // --- PART 1: TODAY's Activity on Home Screen ---
+        TodayTimelineCard(
+            totalTodayDuration = selectedToday,
+            intervals = systemUsage.todayIntervals,
+            pauseIntervals = settings.todayPauseIntervals,
+            selectedPackages = settings.selectedPackages,
+            nowMillis = System.currentTimeMillis()
+        )
+        return
+    }
 
-    if (!showTrend) return
-
-    // --- PART 2: LONG-TERM SAVINGS & COMPARISON ("Было / Стало") ---
-    Spacer(Modifier.height(24.dp))
+    // --- PART 2: LONG-TERM SAVINGS & COMPARISON ("Было / Стало") on Progress Screen ---
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
         averageDelta < 0L -> "На ${(-averageDelta).formatDuration()} в день больше"
@@ -1601,6 +1601,16 @@ private fun UsageDashboard(
     }
     Spacer(Modifier.height(16.dp))
     trackedAppsContent()
+
+    // --- PART 3: TODAY's Activity Card at the bottom of Progress Screen ---
+    Spacer(Modifier.height(24.dp))
+    TodayTimelineCard(
+        totalTodayDuration = selectedToday,
+        intervals = systemUsage.todayIntervals,
+        pauseIntervals = settings.todayPauseIntervals,
+        selectedPackages = settings.selectedPackages,
+        nowMillis = System.currentTimeMillis()
+    )
 }
 
 @Composable
