@@ -1548,19 +1548,7 @@ private fun UsageDashboard(
 
     val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
 
-    if (!showTrend) {
-        // --- PART 1: TODAY's Activity on Home Screen ---
-        TodayTimelineCard(
-            totalTodayDuration = selectedToday,
-            intervals = systemUsage.todayIntervals,
-            pauseIntervals = settings.todayPauseIntervals,
-            selectedPackages = settings.selectedPackages,
-            nowMillis = System.currentTimeMillis()
-        )
-        return
-    }
-
-    // --- PART 2: LONG-TERM SAVINGS & COMPARISON ("Было / Стало") on Progress Screen ---
+    // --- PART 1: Overall Savings & Comparison ("Было / Стало") ---
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
         averageDelta < 0L -> "На ${(-averageDelta).formatDuration()} в день больше"
@@ -1599,10 +1587,13 @@ private fun UsageDashboard(
             color = Color(0xFF666666)
         )
     }
+
+    if (!showTrend) return
+
+    // --- PART 2: Detailed Progress Screen (Per-App Table & Today's Timeline Card) ---
     Spacer(Modifier.height(16.dp))
     trackedAppsContent()
 
-    // --- PART 3: TODAY's Activity Card at the bottom of Progress Screen ---
     Spacer(Modifier.height(24.dp))
     TodayTimelineCard(
         totalTodayDuration = selectedToday,
@@ -1680,11 +1671,6 @@ private fun TodayTimelineCard(
                     "Активность в приложениях за сегодня",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    "Показывает часы, когда вы открывали отслеживаемые приложения.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF666666)
                 )
             }
 
