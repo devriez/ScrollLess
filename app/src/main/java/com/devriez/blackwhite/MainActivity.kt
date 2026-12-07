@@ -76,6 +76,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -181,7 +182,6 @@ fun BlackWhiteApp() {
     val store = remember { SettingsStore(context.applicationContext) }
     val settings by store.settings.collectAsState(initial = BlackWhiteSettings())
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var permissionSnapshot by remember { mutableStateOf(PermissionSnapshot.from(context)) }
     var systemUsage by remember { mutableStateOf(SystemUsageSnapshot()) }
@@ -285,97 +285,99 @@ fun BlackWhiteApp() {
             )
         }
     ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(currentScreen) {
-                    var totalDragX = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { totalDragX = 0f },
-                        onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
-                        onDragEnd = {
-                            if (currentScreen != AppScreen.Home && totalDragX > 140f) {
-                                currentScreen = AppScreen.Home
-                            }
-                        }
-                    )
-                }
-                .background(Color(0xFFF7F7F2))
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (currentScreen) {
-                AppScreen.Home -> {
-                    if (!settings.introDismissed) {
-                        item {
-                            IntroCard(onDismiss = { scope.launch { store.dismissIntro() } })
-                        }
-                    }
-
-                    item {
-                        HeroCard(
-                            settings = settings,
-                            nowMillis = nowMillis,
-                            accessibilityEnabled = permissionSnapshot.accessibilityEnabled,
-                            allowedAppLabel = appLabels[settings.allowedPackageName] ?: settings.allowedPackageName,
-                            notice = heroNotice,
-                            onEnable = {
-                                if (settings.selectedPackages.isEmpty()) {
-                                    heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
-                                } else {
-                                    heroNotice = ""
-                                    scope.launch {
-                                        store.clearPause()
-                                        store.clearAllowedApp()
-                                        store.setAppEnabled(true)
-                                    }
-                                }
-                            },
-                            onPause15 = {
-                                if (settings.selectedPackages.isEmpty()) {
-                                    heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
-                                } else if (!settings.canPauseToday()) {
-                                    heroNotice = "Все паузы на 15 мин сегодня использованы."
-                                } else {
-                                    heroNotice = ""
-                                    scope.launch {
-                                        store.setAppEnabled(true)
-                                        store.pauseFor(15)
-                                    }
-                                }
-                            },
-                            onPause60 = {
-                                if (settings.selectedPackages.isEmpty()) {
-                                    heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
-                                } else {
-                                    heroNotice = ""
-                                    currentScreen = AppScreen.Pause
+        key(currentScreen) {
+            val listState = rememberLazyListState()
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(currentScreen) {
+                        var totalDragX = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDragX = 0f },
+                            onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
+                            onDragEnd = {
+                                if (currentScreen != AppScreen.Home && totalDragX > 140f) {
+                                    currentScreen = AppScreen.Home
                                 }
                             }
                         )
                     }
+                    .background(Color(0xFFF7F7F2))
+                    .padding(padding)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (currentScreen) {
+                    AppScreen.Home -> {
+                        if (!settings.introDismissed) {
+                            item(key = "home_intro_card") {
+                                IntroCard(onDismiss = { scope.launch { store.dismissIntro() } })
+                            }
+                        }
 
-                    if (permissionSnapshot.shouldShow()) {
-                        item {
-                            PermissionsCard(
-                                snapshot = permissionSnapshot,
-                                onOpenAccessibility = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        item(key = "home_hero_card") {
+                            HeroCard(
+                                settings = settings,
+                                nowMillis = nowMillis,
+                                accessibilityEnabled = permissionSnapshot.accessibilityEnabled,
+                                allowedAppLabel = appLabels[settings.allowedPackageName] ?: settings.allowedPackageName,
+                                notice = heroNotice,
+                                onEnable = {
+                                    if (settings.selectedPackages.isEmpty()) {
+                                        heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
+                                    } else {
+                                        heroNotice = ""
+                                        scope.launch {
+                                            store.clearPause()
+                                            store.clearAllowedApp()
+                                            store.setAppEnabled(true)
+                                        }
+                                    }
+                                },
+                                onPause15 = {
+                                    if (settings.selectedPackages.isEmpty()) {
+                                        heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
+                                    } else if (!settings.canPauseToday()) {
+                                        heroNotice = "Все паузы на 15 мин сегодня использованы."
+                                    } else {
+                                        heroNotice = ""
+                                        scope.launch {
+                                            store.setAppEnabled(true)
+                                            store.pauseFor(15)
+                                        }
+                                    }
+                                },
+                                onPause60 = {
+                                    if (settings.selectedPackages.isEmpty()) {
+                                        heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
+                                    } else {
+                                        heroNotice = ""
+                                        currentScreen = AppScreen.Pause
+                                    }
+                                }
                             )
                         }
-                    }
 
-                    item {
-                        SettingsNavCard(
-                            settings = effectiveSettings,
-                            onAppsClick = { currentScreen = AppScreen.Apps },
-                            onScheduleClick = { currentScreen = AppScreen.Schedule },
-                            onFilterClick = { currentScreen = AppScreen.Color }
-                        )
-                    }
+                        if (permissionSnapshot.shouldShow()) {
+                            item(key = "home_permissions_card") {
+                                PermissionsCard(
+                                    snapshot = permissionSnapshot,
+                                    onOpenAccessibility = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                                )
+                            }
+                        }
 
-                    item {
+                        item(key = "home_settings_nav") {
+                            SettingsNavCard(
+                                settings = effectiveSettings,
+                                onAppsClick = { currentScreen = AppScreen.Apps },
+                                onScheduleClick = { currentScreen = AppScreen.Schedule },
+                                onFilterClick = { currentScreen = AppScreen.Color }
+                            )
+                        }
+
+                    item(key = "home_usage_card") {
                         val previewUsageStatsGranted = if (settings.testStatsEnabled) {
                             true
                         } else if (settings.firstLaunchPreview) {
@@ -421,7 +423,7 @@ fun BlackWhiteApp() {
                         )
                     }
 
-                    item {
+                    item(key = "home_developer_pro_card") {
                         DeveloperProCard(
                             settings = settings,
                             onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
@@ -440,7 +442,7 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Progress -> {
-                    item {
+                    item(key = "progress_usage_card") {
                         val previewUsageStatsGranted = if (settings.testStatsEnabled) {
                             true
                         } else if (settings.firstLaunchPreview) {
@@ -488,7 +490,7 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Pause -> {
-                    item {
+                    item(key = "pause_card") {
                         PauseOptionsCard(
                             settings = settings,
                             appLabels = appLabels,
@@ -638,7 +640,7 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Color -> {
-                    item {
+                    item(key = "color_card") {
                         ModeCard(
                             settings = settings,
                             onQuickFilterStyleChange = { style -> scope.launch { store.setQuickFilterStyle(style) } }
@@ -647,7 +649,7 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Schedule -> {
-                    item {
+                    item(key = "schedule_card") {
                         ScheduleCard(
                             settings = settings,
                             onOpenPro = { currentScreen = AppScreen.Pro },
@@ -660,7 +662,7 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Pro -> {
-                    item {
+                    item(key = "pro_card") {
                         ProUpgradeCard(
                             settings = settings,
                             onBack = { currentScreen = AppScreen.Home }
@@ -670,6 +672,7 @@ fun BlackWhiteApp() {
             }
         }
     }
+}
 }
 
 @Composable
