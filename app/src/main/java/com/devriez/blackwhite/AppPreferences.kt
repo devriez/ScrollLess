@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import org.json.JSONArray
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 
 private val Context.dataStore by preferencesDataStore(name = "blackwhite_settings")
 
@@ -32,6 +34,13 @@ data class DaySchedule(
     val startMinute: Int = 0,
     val endHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR,
     val endMinute: Int = 0
+)
+
+data class PauseInterval(
+    val isLongPause: Boolean,
+    val startMillis: Long,
+    val endMillis: Long,
+    val packageName: String = ""
 )
 
 data class DailyBreakStats(
@@ -56,6 +65,7 @@ data class BlackWhiteSettings(
     val allowedUntilMillis: Long = 0L,
     val allowedAppDateEpochDay: Long = 0L,
     val allowedAppCountToday: Int = 0,
+    val todayPauseIntervals: List<PauseInterval> = emptyList(),
     val activeSelectedPackageName: String = "",
     val breakHistory: Map<Long, DailyBreakStats> = emptyMap(),
     val scheduleEnabled: Boolean = false,
@@ -160,6 +170,7 @@ class SettingsStore(private val context: Context) {
         val allowedUntil = longPreferencesKey("allowed_until")
         val allowedAppDate = longPreferencesKey("allowed_app_date")
         val allowedAppCount = intPreferencesKey("allowed_app_count")
+        val todayPauseIntervals = stringPreferencesKey("today_pause_intervals")
         val activeSelectedPackage = stringPreferencesKey("active_selected_package")
         val breakHistory = stringPreferencesKey("break_history")
         val scheduleEnabled = booleanPreferencesKey("schedule_enabled")
@@ -215,6 +226,7 @@ class SettingsStore(private val context: Context) {
             allowedUntilMillis = prefs[Keys.allowedUntil] ?: 0L,
             allowedAppDateEpochDay = allowedAppDate,
             allowedAppCountToday = if (allowedAppDate == today) prefs[Keys.allowedAppCount] ?: 0 else 0,
+            todayPauseIntervals = decodePauseIntervals(prefs[Keys.todayPauseIntervals].orEmpty(), today),
             activeSelectedPackageName = prefs[Keys.activeSelectedPackage].orEmpty(),
             breakHistory = decodeBreakHistory(prefs[Keys.breakHistory].orEmpty()),
             scheduleEnabled = prefs[Keys.scheduleEnabled] ?: false,
@@ -446,15 +458,19 @@ class SettingsStore(private val context: Context) {
         }
         context.dataStore.edit { prefs ->
             val today = LocalDate.now().toEpochDay()
+            val now = System.currentTimeMillis()
             val pauseMillis = minutes * 60_000L
             val pauseCountDate = prefs[Keys.pauseCountDate] ?: 0L
             val count = if (pauseCountDate == today) prefs[Keys.pauseCount] ?: 0 else 0
             if (count >= maxDailyCount) return@edit
             val pauseTime = if (pauseCountDate == today) prefs[Keys.pauseTimeToday] ?: 0L else 0L
-            prefs[Keys.pausedUntil] = System.currentTimeMillis() + pauseMillis
+            prefs[Keys.pausedUntil] = now + pauseMillis
             prefs[Keys.pauseCountDate] = today
             prefs[Keys.pauseCount] = count + 1
             prefs[Keys.pauseTimeToday] = pauseTime + pauseMillis
+            val currentIntervals = decodePauseIntervals(prefs[Keys.todayPauseIntervals].orEmpty(), today)
+            val nextIntervals = currentIntervals + PauseInterval(isLongPause = false, startMillis = now, endMillis = now + pauseMillis)
+            prefs[Keys.todayPauseIntervals] = encodePauseIntervals(nextIntervals)
             prefs[Keys.breakHistory] = encodeBreakHistory(
                 decodeBreakHistory(prefs[Keys.breakHistory].orEmpty())
                     .incrementPause(today)
@@ -469,14 +485,19 @@ class SettingsStore(private val context: Context) {
     suspend fun allowOneApp(packageName: String, minutes: Long = BlackWhiteSettings.ONE_APP_ALLOW_MINUTES) {
         if (packageName.isBlank() || minutes <= 0L) return
         val today = LocalDate.now().toEpochDay()
+        val now = System.currentTimeMillis()
+        val allowMillis = minutes * 60_000L
         context.dataStore.edit { prefs ->
             val allowedDate = prefs[Keys.allowedAppDate] ?: 0L
             val count = if (allowedDate == today) prefs[Keys.allowedAppCount] ?: 0 else 0
             if (count >= BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT) return@edit
             prefs[Keys.allowedPackage] = packageName
-            prefs[Keys.allowedUntil] = System.currentTimeMillis() + minutes * 60_000L
+            prefs[Keys.allowedUntil] = now + allowMillis
             prefs[Keys.allowedAppDate] = today
             prefs[Keys.allowedAppCount] = count + 1
+            val currentIntervals = decodePauseIntervals(prefs[Keys.todayPauseIntervals].orEmpty(), today)
+            val nextIntervals = currentIntervals + PauseInterval(isLongPause = true, startMillis = now, endMillis = now + allowMillis, packageName = packageName)
+            prefs[Keys.todayPauseIntervals] = encodePauseIntervals(nextIntervals)
             prefs[Keys.breakHistory] = encodeBreakHistory(
                 decodeBreakHistory(prefs[Keys.breakHistory].orEmpty())
                     .incrementAllowedApp(today)
@@ -750,4 +771,37 @@ private fun encodeDaySchedules(values: Map<Int, DaySchedule>): String {
         )
     }
     return json.toString()
+}
+
+private fun decodePauseIntervals(raw: String, todayEpochDay: Long): List<PauseInterval> {
+    if (raw.isBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            val obj = array.optJSONObject(i) ?: return@mapNotNull null
+            val start = obj.optLong("start", 0L)
+            val day = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+            if (day != todayEpochDay) return@mapNotNull null
+            PauseInterval(
+                isLongPause = obj.optBoolean("isLong", false),
+                startMillis = start,
+                endMillis = obj.optLong("end", 0L),
+                packageName = obj.optString("pkg", "")
+            )
+        }
+    }.getOrDefault(emptyList())
+}
+
+private fun encodePauseIntervals(values: List<PauseInterval>): String {
+    val array = JSONArray()
+    values.forEach { interval ->
+        array.put(
+            JSONObject()
+                .put("isLong", interval.isLongPause)
+                .put("start", interval.startMillis)
+                .put("end", interval.endMillis)
+                .put("pkg", interval.packageName)
+        )
+    }
+    return array.toString()
 }

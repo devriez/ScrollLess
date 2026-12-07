@@ -1594,6 +1594,7 @@ private fun UsageDashboard(
     Spacer(Modifier.height(20.dp))
     TodayTimelineCard(
         intervals = systemUsage.todayIntervals,
+        pauseIntervals = settings.todayPauseIntervals,
         selectedPackages = settings.selectedPackages,
         nowMillis = System.currentTimeMillis()
     )
@@ -1604,6 +1605,7 @@ private fun UsageDashboard(
 @Composable
 private fun TodayTimelineCard(
     intervals: List<AppUsageInterval>,
+    pauseIntervals: List<PauseInterval>,
     selectedPackages: Set<String>,
     nowMillis: Long
 ) {
@@ -1615,7 +1617,33 @@ private fun TodayTimelineCard(
             .sortedByDescending { it.startMillis }
     }
 
-    val currentMin = ((nowMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
+    val earliestStartMillis = remember(filteredIntervals, pauseIntervals) {
+        val appMin = filteredIntervals.minOfOrNull { it.startMillis }
+        val pauseMin = pauseIntervals.minOfOrNull { it.startMillis }
+        when {
+            appMin != null && pauseMin != null -> minOf(appMin, pauseMin)
+            appMin != null -> appMin
+            pauseMin != null -> pauseMin
+            else -> null
+        }
+    }
+
+    val dynamicStartHour = remember(earliestStartMillis) {
+        if (earliestStartMillis != null) {
+            val hour = Instant.ofEpochMilli(earliestStartMillis)
+                .atZone(ZoneId.systemDefault())
+                .toLocalTime()
+                .hour
+            minOf(hour, 6).coerceIn(0, 12)
+        } else {
+            0
+        }
+    }
+
+    val startRangeMillis = todayStartMillis + dynamicStartHour * 3600_000L
+    val endRangeMillis = todayStartMillis + 24 * 3600_000L
+    val totalRangeMillis = (endRangeMillis - startRangeMillis).coerceAtLeast(1L)
+
     val sessionCount = filteredIntervals.size
     val totalMillis = remember(filteredIntervals) {
         filteredIntervals.sumOf { (it.endMillis - it.startMillis).coerceAtLeast(0L) }
@@ -1704,39 +1732,67 @@ private fun TodayTimelineCard(
                         cornerRadius = cornerRadius
                     )
 
-                    filteredIntervals.forEach { interval ->
-                        val startMin = ((interval.startMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
-                        val endMin = ((interval.endMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
-                        val startX = (startMin / 1440f) * width
-                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 1.dp.toPx())
+                    pauseIntervals.forEach { pause ->
+                        val startX = ((pause.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
+                        val endX = ((pause.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
+                        val barWidth = maxOf(endX - startX, 3.dp.toPx())
 
-                        drawRoundRect(
-                            color = Color(0xFF3A6652),
-                            topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
-                            size = androidx.compose.ui.geometry.Size(barWidth, height),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                        )
+                        if (startX < width && endX > 0f) {
+                            drawRoundRect(
+                                color = if (pause.isLongPause) Color(0xFF8E24AA) else Color(0xFFD81B60),
+                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), 0f),
+                                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                            )
+                        }
                     }
 
-                    val currentX = (currentMin / 1440f) * width
-                    drawLine(
-                        color = Color(0xFFB3261E),
-                        start = androidx.compose.ui.geometry.Offset(currentX, 0f),
-                        end = androidx.compose.ui.geometry.Offset(currentX, height),
-                        strokeWidth = 2.dp.toPx()
-                    )
+                    filteredIntervals.forEach { interval ->
+                        val startX = ((interval.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
+                        val endX = ((interval.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
+                        val barWidth = maxOf(endX - startX, 1.dp.toPx())
+
+                        if (startX < width && endX > 0f) {
+                            drawRoundRect(
+                                color = Color(0xFF3A6652),
+                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), 0f),
+                                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                            )
+                        }
+                    }
+
+                    val currentX = ((nowMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
+                    if (currentX in 0f..width) {
+                        drawLine(
+                            color = Color(0xFFB3261E),
+                            start = androidx.compose.ui.geometry.Offset(currentX, 0f),
+                            end = androidx.compose.ui.geometry.Offset(currentX, height),
+                            strokeWidth = 2.dp.toPx()
+                        )
+                    }
                 }
+            }
+
+            val tickHours = remember(dynamicStartHour) {
+                val step = (24 - dynamicStartHour) / 4
+                listOf(
+                    dynamicStartHour,
+                    dynamicStartHour + step,
+                    dynamicStartHour + step * 2,
+                    dynamicStartHour + step * 3,
+                    24
+                )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("00:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-                Text("06:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-                Text("12:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-                Text("18:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-                Text("24:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                tickHours.forEach { h ->
+                    val label = "${h.toString().padStart(2, '0')}:00"
+                    Text(label, style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                }
             }
 
             Row(
@@ -1745,11 +1801,15 @@ private fun TodayTimelineCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.size(10.dp).background(Color(0xFF3A6652), RoundedCornerShape(2.dp)))
-                    Text("Время в приложениях", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                    Text("Приложения", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.width(10.dp).height(2.dp).background(Color(0xFFB3261E)))
-                    Text("Сейчас", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                    Box(modifier = Modifier.size(10.dp).background(Color(0xFFD81B60), RoundedCornerShape(2.dp)))
+                    Text("Пауза 15м", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.size(10.dp).background(Color(0xFF8E24AA), RoundedCornerShape(2.dp)))
+                    Text("Пауза 60м", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
             }
         }
