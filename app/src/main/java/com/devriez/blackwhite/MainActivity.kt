@@ -1585,8 +1585,10 @@ private fun UsageDashboard(
             color = Color(0xFF666666)
         )
     }
+    val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
     Spacer(Modifier.height(20.dp))
     TodayTimelineCard(
+        totalTodayDuration = selectedToday,
         intervals = systemUsage.todayIntervals,
         pauseIntervals = settings.todayPauseIntervals,
         selectedPackages = settings.selectedPackages,
@@ -1598,6 +1600,7 @@ private fun UsageDashboard(
 
 @Composable
 private fun TodayTimelineCard(
+    totalTodayDuration: Long,
     intervals: List<AppUsageInterval>,
     pauseIntervals: List<PauseInterval>,
     selectedPackages: Set<String>,
@@ -1683,12 +1686,13 @@ private fun TodayTimelineCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("Заходов сегодня", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp)
+                        Text("Всего сегодня", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp, maxLines = 1)
                         Text(
-                            formatOpensCount(sessionCount),
+                            totalTodayDuration.formatDuration(),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF222222)
+                            color = Color(0xFF222222),
+                            maxLines = 1
                         )
                     }
                 }
@@ -1702,12 +1706,33 @@ private fun TodayTimelineCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("Средний подход", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp)
+                        Text("Заходов сегодня", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp, maxLines = 1)
+                        Text(
+                            formatOpensCount(sessionCount),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF222222),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    color = Color.White,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Средний подход", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666), fontSize = 11.sp, maxLines = 1)
                         Text(
                             if (sessionCount > 0) formatShortDuration(avgMillis) else "0с",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF222222)
+                            color = Color(0xFF222222),
+                            maxLines = 1
                         )
                     }
                 }
