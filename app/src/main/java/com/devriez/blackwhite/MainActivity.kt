@@ -1708,7 +1708,7 @@ private fun TodayTimelineCard(
                         val startMin = ((interval.startMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
                         val endMin = ((interval.endMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
                         val startX = (startMin / 1440f) * width
-                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 1.5.dp.toPx())
+                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 1.dp.toPx())
 
                         drawRoundRect(
                             color = Color(0xFF3A6652),
