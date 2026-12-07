@@ -2354,10 +2354,6 @@ private fun ScheduleGroupRow(
     var activeTimePickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
     val startMin = schedule.startHour * 60 + schedule.startMinute
     val endMin = schedule.endHour * 60 + schedule.endMinute
-    val durationMin = if (startMin <= endMin) endMin - startMin else (1440 - startMin) + endMin
-    val durationHours = durationMin / 60
-    val durationRemMins = durationMin % 60
-    val durationText = if (durationRemMins > 0) "${durationHours}ч ${durationRemMins}м в день" else "${durationHours}ч в день"
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -2368,13 +2364,6 @@ private fun ScheduleGroupRow(
                 label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                durationText,
-                style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF666666),
-                fontWeight = FontWeight.Medium
             )
         }
 
@@ -2407,20 +2396,20 @@ private fun ScheduleGroupRow(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.Center
             ) {
                 ScheduleTimePill(
-                    prefix = "С",
                     timeText = formatTime(schedule.startHour, schedule.startMinute),
                     onClick = { activeTimePickerTarget = TimePickerTarget.Start }
                 )
                 Text(
-                    "➔",
+                    " – ",
                     style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF888888)
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF666666),
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 ScheduleTimePill(
-                    prefix = "До",
                     timeText = formatTime(schedule.endHour, schedule.endMinute),
                     onClick = { activeTimePickerTarget = TimePickerTarget.End }
                 )
@@ -2464,7 +2453,6 @@ private fun ScheduleGroupRow(
 
 @Composable
 private fun ScheduleTimePill(
-    prefix: String,
     timeText: String,
     onClick: () -> Unit
 ) {
@@ -2474,22 +2462,13 @@ private fun ScheduleTimePill(
         color = Color.White,
         border = BorderStroke(1.dp, Color(0xFFE0E0DA))
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "$prefix ",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF777777)
-            )
-            Text(
-                timeText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF222222)
-            )
-        }
+        Text(
+            timeText,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF222222)
+        )
     }
 }
 
