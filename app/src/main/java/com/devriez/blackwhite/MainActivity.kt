@@ -122,12 +122,19 @@ data class InstalledApp(
     val packageName: String
 )
 
+data class AppUsageInterval(
+    val packageName: String,
+    val startMillis: Long,
+    val endMillis: Long
+)
+
 data class SystemUsageSnapshot(
     val last7Days: Map<String, Long> = emptyMap(),
     val last7DaysDaily: Map<Long, Map<String, Long>> = emptyMap(),
     val beforeInstallUsage: Map<String, Long> = emptyMap(),
     val beforeInstallDailyUsage: Map<Long, Map<String, Long>> = emptyMap(),
     val today: Map<String, Long> = emptyMap(),
+    val todayIntervals: List<AppUsageInterval> = emptyList(),
     val appInstallEpochDay: Long = LocalDate.now().toEpochDay()
 )
 
@@ -397,6 +404,8 @@ fun BlackWhiteApp() {
                                     last7DaysDaily = systemUsage.last7DaysDaily,
                                     beforeInstallUsage = systemUsage.beforeInstallUsage,
                                     beforeInstallDailyUsage = systemUsage.beforeInstallDailyUsage,
+                                    today = systemUsage.today,
+                                    todayIntervals = systemUsage.todayIntervals,
                                     appInstallEpochDay = LocalDate.now().toEpochDay()
                                 )
                             } else {
@@ -462,6 +471,8 @@ fun BlackWhiteApp() {
                                     last7DaysDaily = systemUsage.last7DaysDaily,
                                     beforeInstallUsage = systemUsage.beforeInstallUsage,
                                     beforeInstallDailyUsage = systemUsage.beforeInstallDailyUsage,
+                                    today = systemUsage.today,
+                                    todayIntervals = systemUsage.todayIntervals,
                                     appInstallEpochDay = LocalDate.now().toEpochDay()
                                 )
                             } else {
@@ -1439,6 +1450,8 @@ private fun UsageCard(
                     settings = settings,
                     breakHistory = breakHistory,
                     todayUsage = todayUsage,
+                    systemUsage = systemUsage,
+                    appLabels = appLabels,
                     baselineAverageDaily = displayedBaselineDaily,
                     selectedAfterDaily = displayedAfterDaily,
                     averageDelta = averageDelta,
@@ -1521,6 +1534,8 @@ private fun UsageDashboard(
     settings: BlackWhiteSettings,
     breakHistory: Map<Long, DailyBreakStats>,
     todayUsage: Map<String, Long>,
+    systemUsage: SystemUsageSnapshot,
+    appLabels: Map<String, String>,
     baselineAverageDaily: Long,
     selectedAfterDaily: Long,
     averageDelta: Long,
@@ -1576,8 +1591,171 @@ private fun UsageDashboard(
         duration = selectedToday,
         modifier = Modifier.fillMaxWidth()
     )
+    Spacer(Modifier.height(20.dp))
+    TodayTimelineCard(
+        intervals = systemUsage.todayIntervals,
+        selectedPackages = settings.selectedPackages,
+        appLabels = appLabels,
+        nowMillis = System.currentTimeMillis()
+    )
     Spacer(Modifier.height(24.dp))
     trackedAppsContent()
+}
+
+@Composable
+private fun TodayTimelineCard(
+    intervals: List<AppUsageInterval>,
+    selectedPackages: Set<String>,
+    appLabels: Map<String, String>,
+    nowMillis: Long
+) {
+    val todayStartMillis = remember {
+        LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+    val filteredIntervals = remember(intervals, selectedPackages) {
+        intervals.filter { it.packageName in selectedPackages }
+            .sortedByDescending { it.startMillis }
+    }
+
+    val currentMin = ((nowMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Хронология дня (00:00 – 24:00)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Box(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val width = size.width
+                    val height = size.height
+                    val cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
+
+                    drawRoundRect(
+                        color = Color(0xFFE0E0DA),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                        size = androidx.compose.ui.geometry.Size(width, height),
+                        cornerRadius = cornerRadius
+                    )
+
+                    filteredIntervals.forEach { interval ->
+                        val startMin = ((interval.startMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
+                        val endMin = ((interval.endMillis - todayStartMillis) / 60_000L).coerceIn(0L, 1440L)
+                        val startX = (startMin / 1440f) * width
+                        val barWidth = maxOf(((endMin - startMin) / 1440f) * width, 3.dp.toPx())
+
+                        drawRoundRect(
+                            color = Color(0xFF3A6652),
+                            topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                            size = androidx.compose.ui.geometry.Size(barWidth, height),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        )
+                    }
+
+                    val currentX = (currentMin / 1440f) * width
+                    drawLine(
+                        color = Color(0xFFB3261E),
+                        start = androidx.compose.ui.geometry.Offset(currentX, 0f),
+                        end = androidx.compose.ui.geometry.Offset(currentX, height),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("00:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                Text("06:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                Text("12:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                Text("18:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+                Text("24:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.size(10.dp).background(Color(0xFF3A6652), RoundedCornerShape(2.dp)))
+                    Text("Использование", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.width(10.dp).height(2.dp).background(Color(0xFFB3261E)))
+                    Text("Сейчас", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                }
+            }
+
+            if (filteredIntervals.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Сеансы за сегодня:",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF444444)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    filteredIntervals.take(5).forEach { interval ->
+                        val startText = formatTimestampTime(interval.startMillis)
+                        val endText = formatTimestampTime(interval.endMillis)
+                        val durationMs = (interval.endMillis - interval.startMillis).coerceAtLeast(0L)
+                        val appLabel = appLabels[interval.packageName] ?: interval.packageName
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color.White, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                appLabel,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                "$startText – $endText (${durationMs.formatDuration()})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF666666)
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    "Сегодня выбранные приложения еще не открывались.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
+                )
+            }
+        }
+    }
+}
+
+private fun formatTimestampTime(timestampMillis: Long): String {
+    val localTime = Instant.ofEpochMilli(timestampMillis)
+        .atZone(ZoneId.systemDefault())
+        .toLocalTime()
+    val h = localTime.hour.toString().padStart(2, '0')
+    val m = localTime.minute.toString().padStart(2, '0')
+    return "$h:$m"
 }
 
 @Composable
@@ -2789,12 +2967,14 @@ private fun Context.loadSystemUsageSnapshot(): SystemUsageSnapshot {
     val usage = dailyUsage.totalUsageByPackage()
     val beforeInstallUsage = beforeInstallDailyUsage.totalUsageByPackage()
     val todayUsage = usageStatsManager.queryForegroundUsageByEvents(todayStart, now)
+    val todayIntervals = usageStatsManager.queryTodayAppIntervals(todayStart, now)
     return SystemUsageSnapshot(
         last7Days = usage,
         last7DaysDaily = dailyUsage,
         beforeInstallUsage = beforeInstallUsage,
         beforeInstallDailyUsage = beforeInstallDailyUsage,
         today = todayUsage,
+        todayIntervals = todayIntervals,
         appInstallEpochDay = installEpochDay
     )
 }
@@ -2893,6 +3073,51 @@ private fun UsageStatsManager.queryForegroundUsageByEvents(startMillis: Long, en
 
     closeForeground(endMillis)
     return totals.filterValues { it > 0L }
+}
+
+private fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long): List<AppUsageInterval> {
+    val events = queryEvents(startMillis, endMillis)
+    val event = UsageEvents.Event()
+    val intervals = mutableListOf<AppUsageInterval>()
+    var foregroundPackageName: String? = null
+    var foregroundStartedAt = 0L
+
+    fun closeForeground(atMillis: Long) {
+        val packageName = foregroundPackageName ?: return
+        val start = foregroundStartedAt.coerceAtLeast(startMillis)
+        val end = atMillis.coerceAtMost(endMillis)
+        if (end - start >= 5_000L) {
+            intervals.add(AppUsageInterval(packageName, start, end))
+        }
+        foregroundPackageName = null
+        foregroundStartedAt = 0L
+    }
+
+    while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        val packageName = event.packageName ?: continue
+        val eventTime = event.timeStamp.coerceIn(startMillis, endMillis)
+        when (event.eventType) {
+            UsageEvents.Event.ACTIVITY_RESUMED,
+            UsageEvents.Event.MOVE_TO_FOREGROUND -> {
+                if (foregroundPackageName != packageName) {
+                    closeForeground(eventTime)
+                    foregroundPackageName = packageName
+                    foregroundStartedAt = eventTime
+                }
+            }
+
+            UsageEvents.Event.ACTIVITY_PAUSED,
+            UsageEvents.Event.MOVE_TO_BACKGROUND -> {
+                if (foregroundPackageName == packageName) {
+                    closeForeground(eventTime)
+                }
+            }
+        }
+    }
+
+    closeForeground(endMillis)
+    return intervals
 }
 
 private fun UsageStatsManager.queryForegroundUsageByEventsDaily(
@@ -3015,12 +3240,20 @@ private fun buildTestUsageSnapshot(): SystemUsageSnapshot {
         TEST_TELEGRAM_PACKAGE to TimeUnit.MINUTES.toMillis(22),
         TEST_TWITTER_PACKAGE to TimeUnit.MINUTES.toMillis(9)
     )
+    val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    val demoIntervals = listOf(
+        AppUsageInterval(TEST_YOUTUBE_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(10) + TimeUnit.MINUTES.toMillis(15), todayStart + TimeUnit.HOURS.toMillis(10) + TimeUnit.MINUTES.toMillis(51)),
+        AppUsageInterval(TEST_INSTAGRAM_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(14) + TimeUnit.MINUTES.toMillis(20), todayStart + TimeUnit.HOURS.toMillis(15) + TimeUnit.MINUTES.toMillis(0)),
+        AppUsageInterval(TEST_FACEBOOK_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(18) + TimeUnit.MINUTES.toMillis(10), todayStart + TimeUnit.HOURS.toMillis(18) + TimeUnit.MINUTES.toMillis(28)),
+        AppUsageInterval(TEST_INSTAGRAM_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(21) + TimeUnit.MINUTES.toMillis(5), todayStart + TimeUnit.HOURS.toMillis(21) + TimeUnit.MINUTES.toMillis(46))
+    )
     return SystemUsageSnapshot(
         last7Days = scrollLessDaily.totalUsageByPackage(),
         last7DaysDaily = scrollLessDaily,
         beforeInstallUsage = beforeInstallDaily.totalUsageByPackage(),
         beforeInstallDailyUsage = beforeInstallDaily,
         today = todayUsage,
+        todayIntervals = demoIntervals,
         appInstallEpochDay = installDay
     )
 }
