@@ -1545,7 +1545,22 @@ private fun UsageDashboard(
 ) {
     if (settings.selectedPackages.isEmpty()) return
     if (baselineAverageDaily <= 0L) return
-    Spacer(Modifier.height(2.dp))
+
+    val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
+
+    // --- PART 1: TODAY's Activity ---
+    TodayTimelineCard(
+        totalTodayDuration = selectedToday,
+        intervals = systemUsage.todayIntervals,
+        pauseIntervals = settings.todayPauseIntervals,
+        selectedPackages = settings.selectedPackages,
+        nowMillis = System.currentTimeMillis()
+    )
+
+    if (!showTrend) return
+
+    // --- PART 2: LONG-TERM SAVINGS & COMPARISON ("Было / Стало") ---
+    Spacer(Modifier.height(24.dp))
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
         averageDelta < 0L -> "На ${(-averageDelta).formatDuration()} в день больше"
@@ -1571,8 +1586,7 @@ private fun UsageDashboard(
         color = Color(0xFF444444),
         textAlign = TextAlign.Center
     )
-    if (!showTrend) return
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(16.dp))
     ProgressComparisonCard(
         beforeDuration = baselineAverageDaily,
         afterDuration = selectedAfterDaily
@@ -1585,16 +1599,7 @@ private fun UsageDashboard(
             color = Color(0xFF666666)
         )
     }
-    val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
-    Spacer(Modifier.height(20.dp))
-    TodayTimelineCard(
-        totalTodayDuration = selectedToday,
-        intervals = systemUsage.todayIntervals,
-        pauseIntervals = settings.todayPauseIntervals,
-        selectedPackages = settings.selectedPackages,
-        nowMillis = System.currentTimeMillis()
-    )
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(16.dp))
     trackedAppsContent()
 }
 
