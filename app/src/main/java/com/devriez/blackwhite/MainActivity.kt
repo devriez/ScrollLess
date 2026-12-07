@@ -1629,14 +1629,19 @@ private fun TodayTimelineCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    "Хронология дня (00:00 – 24:00)",
+                    "Активность в приложениях за сегодня",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Показывает часы, когда вы открывали отслеживаемые приложения.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
                 )
             }
 
@@ -1694,7 +1699,7 @@ private fun TodayTimelineCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.size(10.dp).background(Color(0xFF3A6652), RoundedCornerShape(2.dp)))
-                    Text("Использование", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                    Text("Время в приложениях", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.width(10.dp).height(2.dp).background(Color(0xFFB3261E)))
