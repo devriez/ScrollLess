@@ -1475,10 +1475,6 @@ private fun UsageCard(
                     dailyUsage = chartDailyUsage,
                     appInstallEpochDay = systemUsage.appInstallEpochDay
                 )
-                if (breakHistory.hasCompletedBreakDay()) {
-                    Spacer(Modifier.height(24.dp))
-                    BreakAverageCard(history = breakHistory)
-                }
             }
             if (displayedCandidates.isNotEmpty()) {
                 Spacer(Modifier.height(26.dp))
@@ -1582,53 +1578,6 @@ private fun UsageDashboard(
     )
     Spacer(Modifier.height(24.dp))
     trackedAppsContent()
-    if (breakHistory.hasCompletedBreakDay()) {
-        Spacer(Modifier.height(24.dp))
-        BreakAverageCard(history = breakHistory)
-    }
-}
-
-@Composable
-private fun BreakAverageCard(history: Map<Long, DailyBreakStats>) {
-    val today = LocalDate.now().toEpochDay()
-    val days = (6L downTo 0L).map { today - it }
-    val totalShortPauses = days.sumOf { history[it]?.pauseCount ?: 0 }
-    val totalLongPauses = days.sumOf { history[it]?.allowedAppCount ?: 0 }
-    val averageShortPauses = totalShortPauses.toDouble() / days.size
-    val averageLongPauses = totalLongPauses.toDouble() / days.size
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Паузы в среднем за день", fontWeight = FontWeight.Medium)
-            BreakAverageRow("Пауза 15 минут", averageShortPauses)
-            BreakAverageRow("Пауза 60 минут", averageLongPauses)
-        }
-    }
-}
-
-@Composable
-private fun BreakAverageRow(label: String, value: Double) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF444444)
-        )
-        Text(
-            value.formatAverageCount(),
-            textAlign = TextAlign.End,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
-        )
-    }
 }
 
 @Composable
