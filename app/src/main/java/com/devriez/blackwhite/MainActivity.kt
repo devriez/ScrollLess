@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.Icons
@@ -2183,51 +2184,88 @@ private fun ScheduleCard(
 ) {
     val weekdaySchedule = settings.daySchedules[1] ?: DaySchedule()
     val weekendSchedule = settings.daySchedules[6] ?: DaySchedule()
+    val isEnabled = settings.isPro && settings.scheduleEnabled
+
     SectionCard {
-        if (!settings.isPro || !settings.scheduleEnabled) {
-            Text(
-                if (!settings.isPro) {
-                    "Pro добавляет расписание: фильтр будет включаться только в выбранные часы."
-                } else {
-                    "Сейчас фильтр работает постоянно."
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (settings.isPro) Color(0xFF444444) else Color(0xFF8A6D00)
-            )
-        }
-        if (!settings.isPro) {
-            Spacer(Modifier.height(10.dp))
-            Button(onClick = onOpenPro) {
-                Text("Открыть Pro")
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (isEnabled) Color(0xFFEAF4EE) else Color(0xFFF1F1EC)
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text(
+                    text = if (isEnabled) "Защита по расписанию" else "Защита 24/7",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isEnabled) Color(0xFF146C43) else Color(0xFF222222)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (isEnabled) {
+                        "Фильтр включается автоматически только в указанные ниже часы."
+                    } else {
+                        "Фильтр работает круглые сутки. Включите расписание, чтобы ограничить время защиты."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF555555)
+                )
             }
         }
-        if (!settings.isPro || !settings.scheduleEnabled) {
-            Spacer(Modifier.height(12.dp))
+
+        Spacer(Modifier.height(12.dp))
+
+        if (!settings.isPro) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Расписание доступно в Pro", fontWeight = FontWeight.Medium)
+                    Text(
+                        "Позволяет настроить отдельные часы работы для будней и выходных.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF666666)
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = onOpenPro) {
+                    Text("Pro")
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Использовать расписание",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Switch(
+                    checked = isEnabled,
+                    onCheckedChange = onScheduleChange
+                )
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (settings.isPro && settings.scheduleEnabled) "Расписание включено" else "Включить расписание",
-                modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.Medium
-            )
-            Switch(
-                checked = settings.isPro && settings.scheduleEnabled,
-                onCheckedChange = onScheduleChange,
-                enabled = settings.isPro
-            )
-        }
-        if (settings.isPro && settings.scheduleEnabled) {
-            Spacer(Modifier.height(12.dp))
+
+        if (isEnabled) {
+            Spacer(Modifier.height(16.dp))
             ScheduleGroupRow(
                 label = "Будни",
+                dayLabels = listOf("Пн", "Вт", "Ср", "Чт", "Пт"),
                 schedule = weekdaySchedule,
                 onScheduleChange = { startHour, startMinute, endHour, endMinute ->
                     onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
                 }
             )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(20.dp))
             ScheduleGroupRow(
                 label = "Выходные",
+                dayLabels = listOf("Сб", "Вс"),
                 schedule = weekendSchedule,
                 onScheduleChange = { startHour, startMinute, endHour, endMinute ->
                     onScheduleForDaysChange(WeekendScheduleDays, startHour, startMinute, endHour, endMinute)
@@ -2309,37 +2347,90 @@ private enum class TimePickerTarget {
 @Composable
 private fun ScheduleGroupRow(
     label: String,
+    dayLabels: List<String>,
     schedule: DaySchedule,
     onScheduleChange: (Int, Int, Int, Int) -> Unit
 ) {
     var activeTimePickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
+    val startMin = schedule.startHour * 60 + schedule.startMinute
+    val endMin = schedule.endHour * 60 + schedule.endMinute
+    val durationMin = if (startMin <= endMin) endMin - startMin else (1440 - startMin) + endMin
+    val durationHours = durationMin / 60
+    val durationRemMins = durationMin % 60
+    val durationText = if (durationRemMins > 0) "${durationHours}ч ${durationRemMins}м в день" else "${durationHours}ч в день"
 
-    Column {
-        Text(
-            "$label: ${formatTime(schedule.startHour, schedule.startMinute)} – ${formatTime(schedule.endHour, schedule.endMinute)}",
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.height(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ScheduleTimeButton(
-                label = "Начало",
-                hour = schedule.startHour,
-                minute = schedule.startMinute,
-                onClick = { activeTimePickerTarget = TimePickerTarget.Start },
-                modifier = Modifier.weight(1f)
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
             )
-            ScheduleTimeButton(
-                label = "Конец",
-                hour = schedule.endHour,
-                minute = schedule.endMinute,
-                onClick = { activeTimePickerTarget = TimePickerTarget.End },
-                modifier = Modifier.weight(1f)
+            Spacer(Modifier.weight(1f))
+            Text(
+                durationText,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF666666),
+                fontWeight = FontWeight.Medium
             )
         }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            dayLabels.forEach { dayLabel ->
+                Box(
+                    modifier = Modifier
+                        .background(Color(0xFF222222), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        dayLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                ScheduleTimePill(
+                    prefix = "С",
+                    timeText = formatTime(schedule.startHour, schedule.startMinute),
+                    onClick = { activeTimePickerTarget = TimePickerTarget.Start }
+                )
+                Text(
+                    "➔",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color(0xFF888888)
+                )
+                ScheduleTimePill(
+                    prefix = "До",
+                    timeText = formatTime(schedule.endHour, schedule.endMinute),
+                    onClick = { activeTimePickerTarget = TimePickerTarget.End }
+                )
+            }
+        }
+
+        ScheduleTimelineBar(
+            startMin = startMin,
+            endMin = endMin
+        )
     }
 
     when (activeTimePickerTarget) {
@@ -2372,33 +2463,96 @@ private fun ScheduleGroupRow(
 }
 
 @Composable
-private fun ScheduleTimeButton(
-    label: String,
-    hour: Int,
-    minute: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun ScheduleTimePill(
+    prefix: String,
+    timeText: String,
+    onClick: () -> Unit
 ) {
-    OutlinedButton(
+    Surface(
         onClick = onClick,
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        shape = RoundedCornerShape(8.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE0E0DA))
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "$label: ",
+                "$prefix ",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF555555)
+                color = Color(0xFF777777)
             )
             Text(
-                formatTime(hour, minute),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                timeText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
                 color = Color(0xFF222222)
             )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleTimelineBar(
+    startMin: Int,
+    endMin: Int
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .background(Color(0xFFE0E0DA), RoundedCornerShape(4.dp))
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val barWidth = size.width
+                val barHeight = size.height
+                val cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f)
+                val activeColor = Color(0xFF3A6652)
+
+                if (startMin <= endMin) {
+                    val startX = (startMin / 1440f) * barWidth
+                    val widthX = ((endMin - startMin) / 1440f) * barWidth
+                    if (widthX > 0f) {
+                        drawRoundRect(
+                            color = activeColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
+                            size = androidx.compose.ui.geometry.Size(widthX, barHeight),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                } else {
+                    val width1 = (endMin / 1440f) * barWidth
+                    val start2 = (startMin / 1440f) * barWidth
+                    val width2 = barWidth - start2
+                    if (width1 > 0f) {
+                        drawRoundRect(
+                            color = activeColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            size = androidx.compose.ui.geometry.Size(width1, barHeight),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                    if (width2 > 0f) {
+                        drawRoundRect(
+                            color = activeColor,
+                            topLeft = androidx.compose.ui.geometry.Offset(start2, 0f),
+                            size = androidx.compose.ui.geometry.Size(width2, barHeight),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("00:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+            Text("12:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
+            Text("24:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
         }
     }
 }
