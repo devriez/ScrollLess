@@ -2,6 +2,11 @@ package com.devriez.blackwhite
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -45,9 +50,31 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     private val pausedRamps = mutableMapOf<String, PausedRamp>()
     private var overlayRampJob: Job? = null
 
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    recordProtectionUntilNow()
+                    recordUsageUntilNow()
+                    lastSelectedPackageName = null
+                    clearFilters()
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    updateFilterForCurrentPackage()
+                }
+            }
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         settingsStore = SettingsStore(applicationContext)
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { registerReceiver(screenStateReceiver, filter) }
         scope.launch {
             settingsStore.settings.collectLatest { settings ->
                 currentSettings = settings
@@ -68,6 +95,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenStateReceiver) }
         recordUsageUntilNow()
         recordProtectionUntilNow()
         pendingClearJob?.cancel()
@@ -135,11 +163,17 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isDeviceLocked(): Boolean {
+        val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+        return keyguardManager?.isKeyguardLocked == true
+    }
+
     private fun updateFilterForCurrentPackage() {
         val foregroundPackageName = selectedForegroundPackageName(allowStickyFallback = true)
         updateActiveSelectedPackage(foregroundPackageName)
         scheduleAllowedRefreshIfNeeded(foregroundPackageName)
-        val shouldEnable = foregroundPackageName != null &&
+        val shouldEnable = !isDeviceLocked() &&
+            foregroundPackageName != null &&
             currentSettings.isAppEnabled &&
             !currentSettings.isPaused() &&
             !currentSettings.isPackageAllowed(foregroundPackageName) &&
@@ -179,7 +213,8 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         pendingClearJob = scope.launch {
             delay(FILTER_CLEAR_DELAY_MS)
             val selectedForegroundPackage = selectedActiveWindowPackageName()
-            val shouldStillClear = !currentSettings.isAppEnabled ||
+            val shouldStillClear = isDeviceLocked() ||
+                !currentSettings.isAppEnabled ||
                 currentSettings.isPaused() ||
                 currentSettings.isPackageAllowed(selectedForegroundPackage) ||
                 !currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value) ||
@@ -224,6 +259,9 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     }
 
     private fun selectedForegroundPackageName(allowStickyFallback: Boolean): String? {
+        if (isDeviceLocked()) {
+            return null
+        }
         val activeRootPackage = activeRootPackageName()
         if (activeRootPackage.isLauncherPackage()) {
             return null
