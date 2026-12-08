@@ -1893,20 +1893,18 @@ private fun TodayTimelineCard(
                         }
                     }
 
-                    // Draw App Usage Intervals (centered inside track)
-                    val appBarHeight = trackHeight * 0.65f
-                    val appTopY = trackMarginY + (trackHeight - appBarHeight) / 2f
+                    // Draw App Usage Intervals (full track height, narrow 1dp width)
                     filteredIntervals.forEach { interval ->
                         val startX = ((interval.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((interval.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
-                        val barWidth = maxOf(endX - startX, 3.dp.toPx())
+                        val barWidth = maxOf(endX - startX, 1.dp.toPx())
 
                         if (startX < width && endX > 0f) {
                             drawRoundRect(
                                 color = Color(0xFF3A6652),
-                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), appTopY),
-                                size = androidx.compose.ui.geometry.Size(barWidth, appBarHeight),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), trackMarginY),
+                                size = androidx.compose.ui.geometry.Size(barWidth, trackHeight),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
                             )
                         }
                     }
