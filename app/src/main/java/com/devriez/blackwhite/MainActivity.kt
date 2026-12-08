@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
@@ -308,7 +309,14 @@ fun BlackWhiteApp() {
                 },
                 navigationIcon = {
                     if (currentScreen != AppScreen.Home) {
-                        IconButton(onClick = { currentScreen = AppScreen.Home }) {
+                        IconButton(
+                            onClick = {
+                                currentScreen = when (currentScreen) {
+                                    AppScreen.Apps, AppScreen.Schedule, AppScreen.Color -> AppScreen.Settings
+                                    else -> AppScreen.Home
+                                }
+                            }
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                         }
                     }
@@ -479,29 +487,40 @@ fun BlackWhiteApp() {
                 }
 
                 AppScreen.Settings -> {
-                    item(key = "settings_menu_card") {
-                        SettingsNavCard(
-                            settings = effectiveSettings,
-                            onAppsClick = { currentScreen = AppScreen.Apps },
-                            onScheduleClick = { currentScreen = AppScreen.Schedule },
-                            onFilterClick = { currentScreen = AppScreen.Color }
+                    item(key = "settings_apps_item") {
+                        val appsSubtitle = if (settings.isPro) {
+                            "${settings.selectedPackages.size} выбрано"
+                        } else {
+                            "${settings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)}/${BlackWhiteSettings.FREE_APP_LIMIT} выбрано"
+                        }
+                        SettingsItemCard(
+                            icon = Icons.Default.Apps,
+                            title = "Отслеживаемые приложения",
+                            subtitle = appsSubtitle,
+                            onClick = { currentScreen = AppScreen.Apps }
                         )
                     }
-                    item(key = "settings_color_card") {
-                        ModeCard(
-                            settings = settings,
-                            onQuickFilterStyleChange = { style -> scope.launch { store.setQuickFilterStyle(style) } },
-                            onTriggerDemoRamp = { scope.launch { store.triggerDemoRamp(5000L) } }
+                    item(key = "settings_schedule_item") {
+                        val scheduleSubtitle = if (settings.isPro && settings.scheduleEnabled) {
+                            val weekday = settings.daySchedules[1] ?: DaySchedule()
+                            weekday.shortRange()
+                        } else {
+                            "Круглосуточно"
+                        }
+                        SettingsItemCard(
+                            icon = Icons.Default.Schedule,
+                            title = "Расписание",
+                            subtitle = scheduleSubtitle,
+                            onClick = { currentScreen = AppScreen.Schedule }
                         )
                     }
-                    item(key = "settings_schedule_card") {
-                        ScheduleCard(
-                            settings = settings,
-                            onOpenPro = { currentScreen = AppScreen.Pro },
-                            onScheduleChange = { enabled -> scope.launch { store.setScheduleEnabled(enabled) } },
-                            onScheduleForDaysChange = { days, startHour, startMinute, endHour, endMinute ->
-                                scope.launch { store.setScheduleForDays(days, startHour, startMinute, endHour, endMinute) }
-                            }
+                    item(key = "settings_color_item") {
+                        val modeSubtitle = if (settings.quickFilterStyle == QuickFilterStyle.Dark) "Темный режим" else "Светлый режим"
+                        SettingsItemCard(
+                            icon = Icons.Default.Visibility,
+                            title = "Режим",
+                            subtitle = modeSubtitle,
+                            onClick = { currentScreen = AppScreen.Color }
                         )
                     }
                 }
@@ -1253,61 +1272,61 @@ private fun PauseAppRow(
 }
 
 @Composable
-private fun SettingsNavCard(
-    settings: BlackWhiteSettings,
-    onAppsClick: () -> Unit,
-    onScheduleClick: () -> Unit,
-    onFilterClick: () -> Unit
+private fun SettingsItemCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
 ) {
-    val appsCountLabel = if (settings.isPro) {
-        settings.selectedPackages.size.toString()
-    } else {
-        "${settings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)}/${BlackWhiteSettings.FREE_APP_LIMIT}"
-    }
-    val highlightApps = settings.selectedPackages.isEmpty()
-    SectionCard {
-        Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        val isScheduleActive = settings.isPro && settings.scheduleEnabled
-
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
-                selected = false,
-                onClick = onAppsClick,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = if (highlightApps) Color(0xFFFFF1B8) else Color.Transparent,
-                    labelColor = Color(0xFF222222),
-                    iconColor = Color(0xFF222222)
-                ),
-                label = { AppsButtonContent() }
+            Surface(
+                color = Color(0xFFF1F1EC),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = Color(0xFF222222),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF222222)
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Color(0xFF888888)
             )
-            FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
-                selected = false,
-                onClick = onScheduleClick,
-                label = { HeroButtonContent(Icons.Default.Schedule, "") }
-            )
-            FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
-                selected = false,
-                onClick = onFilterClick,
-                label = { HeroButtonContent(Icons.Default.Visibility, "") }
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HeroButtonCaption(appsCountLabel, Modifier.weight(1f))
-            HeroButtonCaption("расписание", Modifier.weight(1f))
-            HeroButtonCaption("режим", Modifier.weight(1f))
         }
     }
 }
