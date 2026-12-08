@@ -1959,10 +1959,6 @@ private fun TodayTimelineCard(
                     Box(modifier = Modifier.size(10.dp).background(Color(0xFF8E24AA), RoundedCornerShape(2.dp)))
                     Text("Пауза 60м", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(modifier = Modifier.width(10.dp).height(2.dp).background(Color(0xFF666666)))
-                    Text("Сейчас", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
-                }
             }
         }
     }
