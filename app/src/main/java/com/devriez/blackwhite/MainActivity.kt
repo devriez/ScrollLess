@@ -1547,7 +1547,7 @@ private fun UsageCard(
 
     SectionCard {
         if (!detailed) {
-            Text("Экономия времени", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Результат ScrollLess", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("в выбранных приложениях", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
             Spacer(Modifier.height(10.dp))
         }
@@ -1678,43 +1678,10 @@ private fun UsageDashboard(
     val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
 
     if (!showTrend) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                modifier = Modifier.weight(1f),
-                color = Color(0xFFF1F1EC),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Без ScrollLess", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${baselineAverageDaily.formatDuration()} / день",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF444444)
-                    )
-                }
-            }
-            Surface(
-                modifier = Modifier.weight(1f),
-                color = Color(0xFFEAF4EE),
-                shape = RoundedCornerShape(10.dp)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text("Со ScrollLess", style = MaterialTheme.typography.bodySmall, color = Color(0xFF146C43))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${selectedAfterDaily.formatDuration()} / день",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF146C43)
-                    )
-                }
-            }
-        }
+        ProgressComparisonCard(
+            beforeDuration = baselineAverageDaily,
+            afterDuration = selectedAfterDaily
+        )
         return
     }
 
