@@ -172,12 +172,15 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         val foregroundPackageName = selectedForegroundPackageName(allowStickyFallback = true)
         updateActiveSelectedPackage(foregroundPackageName)
         scheduleAllowedRefreshIfNeeded(foregroundPackageName)
-        val shouldEnable = !isDeviceLocked() &&
+        val isDemoActive = currentSettings.demoRampUntilMillis > System.currentTimeMillis()
+        scheduleDemoRefreshIfNeeded()
+
+        val shouldEnable = isDemoActive || (!isDeviceLocked() &&
             foregroundPackageName != null &&
             currentSettings.isAppEnabled &&
             !currentSettings.isPaused() &&
             !currentSettings.isPackageAllowed(foregroundPackageName) &&
-            currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value)
+            currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value))
         writeDebugStatus(
             decision = if (shouldEnable) "enable/keep" else "schedule clear",
             foregroundPackageName = foregroundPackageName
@@ -196,7 +199,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         when (currentSettings.filterMode) {
             FilterMode.Quick -> {
                 disableFullModeIfNeeded()
-                startOrResetFilterRamp(foregroundPackageName)
+                startOrResetFilterRamp(foregroundPackageName ?: "demo")
                 showQuickOverlay()
             }
 
@@ -362,7 +365,39 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         }
     }
 
+    private var demoRefreshJob: Job? = null
+
+    private fun scheduleDemoRefreshIfNeeded() {
+        val now = System.currentTimeMillis()
+        val remaining = currentSettings.demoRampUntilMillis - now
+        if (remaining <= 0L) {
+            demoRefreshJob?.cancel()
+            demoRefreshJob = null
+            return
+        }
+        if (demoRefreshJob?.isActive == true) return
+        demoRefreshJob = scope.launch {
+            while (System.currentTimeMillis() < currentSettings.demoRampUntilMillis) {
+                overlayView?.setBackgroundColor(quickOverlayColor())
+                delay(50L)
+            }
+            demoRefreshJob = null
+            updateFilterForCurrentPackage()
+        }
+    }
+
     private fun quickOverlayColor(): Int {
+        val now = System.currentTimeMillis()
+        if (currentSettings.demoRampUntilMillis > now) {
+            val demoStart = currentSettings.demoRampUntilMillis - 5_000L
+            val elapsed = (now - demoStart).coerceIn(0L, 5_000L)
+            val simulatedElapsedMs = (elapsed.toFloat() / 5_000f) * OVERLAY_RAMP_DURATION_MS
+            val alpha = calculateAlphaForElapsed(simulatedElapsedMs.toLong(), currentSettings.quickFilterStyle)
+            return when (currentSettings.quickFilterStyle) {
+                QuickFilterStyle.Light -> Color.argb(alpha, 166, 166, 166)
+                QuickFilterStyle.Dark -> Color.argb(alpha, 24, 24, 24)
+            }
+        }
         val elapsed = if (filterRampPackageName == null) {
             0L
         } else {

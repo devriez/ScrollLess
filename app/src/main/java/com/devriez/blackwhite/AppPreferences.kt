@@ -84,6 +84,7 @@ data class BlackWhiteSettings(
     val introDismissed: Boolean = false,
     val firstLaunchPreview: Boolean = false,
     val testStatsEnabled: Boolean = false,
+    val demoRampUntilMillis: Long = 0L,
     val debugStatus: String = ""
 ) {
     fun canSelectMore(packageName: String): Boolean {
@@ -190,6 +191,7 @@ class SettingsStore(private val context: Context) {
         val firstLaunchPreview = booleanPreferencesKey("first_launch_preview")
         val firstLaunchBackup = stringPreferencesKey("first_launch_backup")
         val testStatsEnabled = booleanPreferencesKey("test_stats_enabled")
+        val demoRampUntil = longPreferencesKey("demo_ramp_until")
         val debugStatus = stringPreferencesKey("debug_status")
     }
 
@@ -245,6 +247,7 @@ class SettingsStore(private val context: Context) {
             introDismissed = prefs[Keys.introDismissed] ?: false,
             firstLaunchPreview = prefs[Keys.firstLaunchPreview] ?: false,
             testStatsEnabled = prefs[Keys.testStatsEnabled] ?: false,
+            demoRampUntilMillis = prefs[Keys.demoRampUntil] ?: 0L,
             debugStatus = prefs[Keys.debugStatus].orEmpty()
         )
     }
@@ -259,6 +262,11 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setTestStatsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.testStatsEnabled] = enabled }
+    }
+
+    suspend fun triggerDemoRamp(durationMillis: Long = 5000L) {
+        val now = System.currentTimeMillis()
+        context.dataStore.edit { it[Keys.demoRampUntil] = now + durationMillis }
     }
 
     suspend fun setFirstLaunchPreview(enabled: Boolean) {

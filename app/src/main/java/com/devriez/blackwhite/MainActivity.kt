@@ -676,7 +676,8 @@ fun BlackWhiteApp() {
                     item(key = "color_card") {
                         ModeCard(
                             settings = settings,
-                            onQuickFilterStyleChange = { style -> scope.launch { store.setQuickFilterStyle(style) } }
+                            onQuickFilterStyleChange = { style -> scope.launch { store.setQuickFilterStyle(style) } },
+                            onTriggerDemoRamp = { scope.launch { store.triggerDemoRamp(5000L) } }
                         )
                     }
                 }
@@ -2511,7 +2512,8 @@ private fun AppsGroupHeader(
 @Composable
 private fun ModeCard(
     settings: BlackWhiteSettings,
-    onQuickFilterStyleChange: (QuickFilterStyle) -> Unit
+    onQuickFilterStyleChange: (QuickFilterStyle) -> Unit,
+    onTriggerDemoRamp: () -> Unit
 ) {
     var isDemonstrating by remember { mutableStateOf(false) }
     var demoAlphaProgress by remember { mutableFloatStateOf(1f) }
@@ -2521,6 +2523,7 @@ private fun ModeCard(
     fun startDemo() {
         if (isDemonstrating) return
         isDemonstrating = true
+        onTriggerDemoRamp()
         coroutineScope.launch {
             val totalDemoTimeMs = 5000L
             val startTime = System.currentTimeMillis()
@@ -2551,29 +2554,15 @@ private fun ModeCard(
     }
 
     SectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (settings.quickFilterStyle == QuickFilterStyle.Dark) {
-                    "Темный режим"
-                } else {
-                    "Светлый режим"
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            OutlinedButton(
-                onClick = { startDemo() },
-                enabled = !isDemonstrating
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (isDemonstrating) "Демо $demoPercent%" else "Попробовать")
-            }
-        }
+        Text(
+            text = if (settings.quickFilterStyle == QuickFilterStyle.Dark) {
+                "Темный режим"
+            } else {
+                "Светлый режим"
+            },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -2592,6 +2581,16 @@ private fun ModeCard(
             style = settings.quickFilterStyle,
             customAlphaFraction = if (isDemonstrating) demoAlphaProgress else null
         )
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(
+            onClick = { startDemo() },
+            enabled = !isDemonstrating,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (isDemonstrating) "Идет демо на экране ($demoPercent%)" else "Попробовать на всем экране")
+        }
     }
 }
 
