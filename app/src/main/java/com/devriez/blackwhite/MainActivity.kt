@@ -1702,6 +1702,9 @@ private fun UsageDashboard(
         color = Color(0xFF444444),
         textAlign = TextAlign.Center
     )
+
+    if (!showTrend) return
+
     Spacer(Modifier.height(16.dp))
     ProgressComparisonCard(
         beforeDuration = baselineAverageDaily,
