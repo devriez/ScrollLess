@@ -363,20 +363,34 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     }
 
     private fun quickOverlayColor(): Int {
-        val progress = filterRampProgress()
+        val elapsed = if (filterRampPackageName == null) {
+            0L
+        } else {
+            (filterRampElapsedMillis + SystemClock.elapsedRealtime() - filterRampStartedAtMillis)
+                .coerceIn(0L, OVERLAY_RAMP_DURATION_MS)
+        }
+        val alpha = calculateAlphaForElapsed(elapsed, currentSettings.quickFilterStyle)
         return when (currentSettings.quickFilterStyle) {
-            QuickFilterStyle.Light -> Color.argb(
-                lerpInt(LIGHT_FILTER_START_ALPHA, LIGHT_FILTER_END_ALPHA, progress),
-                166,
-                166,
-                166
-            )
-            QuickFilterStyle.Dark -> Color.argb(
-                lerpInt(DARK_FILTER_START_ALPHA, DARK_FILTER_END_ALPHA, progress),
-                24,
-                24,
-                24
-            )
+            QuickFilterStyle.Light -> Color.argb(alpha, 166, 166, 166)
+            QuickFilterStyle.Dark -> Color.argb(alpha, 24, 24, 24)
+        }
+    }
+
+    private fun calculateAlphaForElapsed(elapsedMs: Long, style: QuickFilterStyle): Int {
+        val midAlpha = if (style == QuickFilterStyle.Light) LIGHT_FILTER_MID_ALPHA else DARK_FILTER_MID_ALPHA
+        val targetAlpha = 255
+        val stage1Duration = RAMP_STAGE1_DURATION_MS
+        val stage2Duration = OVERLAY_RAMP_DURATION_MS - RAMP_STAGE1_DURATION_MS
+
+        return if (elapsedMs <= stage1Duration) {
+            val progress = (elapsedMs.toFloat() / stage1Duration.toFloat()).coerceIn(0f, 1f)
+            val smoothProgress = progress * progress * (3f - 2f * progress)
+            (smoothProgress * midAlpha).toInt().coerceIn(0, midAlpha)
+        } else {
+            val stage2Elapsed = elapsedMs - stage1Duration
+            val progress = (stage2Elapsed.toFloat() / stage2Duration.toFloat()).coerceIn(0f, 1f)
+            val smoothProgress = progress * progress * (3f - 2f * progress)
+            (midAlpha + smoothProgress * (targetAlpha - midAlpha)).toInt().coerceIn(midAlpha, 255)
         }
     }
 
@@ -415,18 +429,6 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         filterRampPackageName = null
         filterRampStartedAtMillis = 0L
         filterRampElapsedMillis = 0L
-    }
-
-    private fun filterRampProgress(): Float {
-        if (filterRampPackageName == null) return 0f
-        val elapsed = filterRampElapsedMillis + SystemClock.elapsedRealtime() - filterRampStartedAtMillis
-        val raw = (elapsed.toFloat() / OVERLAY_RAMP_DURATION_MS)
-            .coerceIn(0f, 1f)
-        return raw * raw * (3f - 2f * raw)
-    }
-
-    private fun lerpInt(start: Int, end: Int, progress: Float): Int {
-        return (start + (end - start) * progress).toInt().coerceIn(0, 255)
     }
 
     private fun hideQuickOverlay() {
@@ -472,13 +474,12 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         private const val FILTER_CLEAR_DELAY_MS = 100L
         private const val PROTECTION_FLUSH_INTERVAL_MS = 5_000L
         private const val STICKY_FALLBACK_MS = 5_000L
-        private const val OVERLAY_RAMP_UPDATE_MS = 1_000L
+        private const val OVERLAY_RAMP_UPDATE_MS = 250L
         private const val OVERLAY_RAMP_DURATION_MS = 120_000L
+        private const val RAMP_STAGE1_DURATION_MS = 30_000L
         private const val RAMP_RESET_DELAY_MS = 60_000L
-        private const val LIGHT_FILTER_START_ALPHA = 220
-        private const val LIGHT_FILTER_END_ALPHA = 255
-        private const val DARK_FILTER_START_ALPHA = 205
-        private const val DARK_FILTER_END_ALPHA = 255
+        private const val LIGHT_FILTER_MID_ALPHA = 220
+        private const val DARK_FILTER_MID_ALPHA = 205
     }
 
     private fun String?.isRegularNonSelectedApp(): Boolean {

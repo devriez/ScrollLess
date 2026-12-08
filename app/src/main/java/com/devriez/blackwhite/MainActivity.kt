@@ -80,6 +80,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -2512,17 +2513,68 @@ private fun ModeCard(
     settings: BlackWhiteSettings,
     onQuickFilterStyleChange: (QuickFilterStyle) -> Unit
 ) {
+    var isDemonstrating by remember { mutableStateOf(false) }
+    var demoAlphaProgress by remember { mutableFloatStateOf(1f) }
+    var demoPercent by remember { mutableIntStateOf(100) }
+    val coroutineScope = rememberCoroutineScope()
+
+    fun startDemo() {
+        if (isDemonstrating) return
+        isDemonstrating = true
+        coroutineScope.launch {
+            val totalDemoTimeMs = 5000L
+            val startTime = System.currentTimeMillis()
+            while (true) {
+                val elapsed = System.currentTimeMillis() - startTime
+                if (elapsed >= totalDemoTimeMs) {
+                    demoAlphaProgress = 1f
+                    demoPercent = 100
+                    break
+                }
+                val simulatedMs = (elapsed.toFloat() / totalDemoTimeMs.toFloat()) * 120_000f
+                val midAlpha = if (settings.quickFilterStyle == QuickFilterStyle.Light) 220f else 205f
+                val alpha = if (simulatedMs <= 30_000f) {
+                    val p = (simulatedMs / 30_000f).coerceIn(0f, 1f)
+                    val sp = p * p * (3f - 2f * p)
+                    sp * midAlpha
+                } else {
+                    val p = ((simulatedMs - 30_000f) / 90_000f).coerceIn(0f, 1f)
+                    val sp = p * p * (3f - 2f * p)
+                    midAlpha + sp * (255f - midAlpha)
+                }
+                demoAlphaProgress = alpha / 255f
+                demoPercent = ((alpha / 255f) * 100f).toInt().coerceIn(0, 100)
+                delay(30L)
+            }
+            isDemonstrating = false
+        }
+    }
+
     SectionCard {
-        Text(
-            text = if (settings.quickFilterStyle == QuickFilterStyle.Dark) {
-                "Сейчас выбран темный режим."
-            } else {
-                "Сейчас выбран светлый режим."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFF444444)
-        )
-        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (settings.quickFilterStyle == QuickFilterStyle.Dark) {
+                    "Темный режим"
+                } else {
+                    "Светлый режим"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            OutlinedButton(
+                onClick = { startDemo() },
+                enabled = !isDemonstrating
+            ) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isDemonstrating) "Демо $demoPercent%" else "Попробовать")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = settings.quickFilterStyle == QuickFilterStyle.Light,
@@ -2536,12 +2588,30 @@ private fun ModeCard(
             )
         }
         Spacer(Modifier.height(12.dp))
-        FilterPreview(style = settings.quickFilterStyle)
+        FilterPreview(
+            style = settings.quickFilterStyle,
+            customAlphaFraction = if (isDemonstrating) demoAlphaProgress else null
+        )
     }
 }
 
 @Composable
-private fun FilterPreview(style: QuickFilterStyle) {
+private fun FilterPreview(
+    style: QuickFilterStyle,
+    customAlphaFraction: Float? = null
+) {
+    val overlayColor = remember(style, customAlphaFraction) {
+        if (customAlphaFraction != null) {
+            val alpha = (customAlphaFraction * 255f).toInt().coerceIn(0, 255)
+            when (style) {
+                QuickFilterStyle.Light -> Color(166, 166, 166, alpha)
+                QuickFilterStyle.Dark -> Color(24, 24, 24, alpha)
+            }
+        } else {
+            style.overlayColor()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -2562,7 +2632,7 @@ private fun FilterPreview(style: QuickFilterStyle) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(style.overlayColor())
+                .background(overlayColor)
         )
     }
 }
