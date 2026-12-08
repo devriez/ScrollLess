@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PowerOff
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -65,6 +66,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -91,6 +94,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -198,6 +202,7 @@ fun BlackWhiteApp() {
     var heroNotice by remember { mutableStateOf("") }
     var pendingSelectedPackage by remember { mutableStateOf<String?>(null) }
     var firstLaunchHistoryRequested by remember { mutableStateOf(false) }
+    var appsSearchQuery by remember { mutableStateOf("") }
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val effectiveSettings = remember(settings) {
         if (settings.testStatsEnabled) settings.withTestStatsSelection() else settings
@@ -217,6 +222,19 @@ fun BlackWhiteApp() {
     val recommendedPackageNames = remember(recommendedApps) { recommendedApps.map { it.packageName }.toSet() }
     val otherApps = remember(apps, selectedPackageNames, recommendedPackageNames) {
         apps.alphabeticalExcept(selectedPackageNames + recommendedPackageNames)
+    }
+
+    val filteredSelectedApps = remember(selectedApps, appsSearchQuery) {
+        if (appsSearchQuery.isBlank()) selectedApps
+        else selectedApps.filter { it.label.contains(appsSearchQuery, ignoreCase = true) }
+    }
+    val filteredRecommendedApps = remember(recommendedApps, appsSearchQuery) {
+        if (appsSearchQuery.isBlank()) recommendedApps
+        else recommendedApps.filter { it.label.contains(appsSearchQuery, ignoreCase = true) }
+    }
+    val filteredOtherApps = remember(otherApps, appsSearchQuery) {
+        if (appsSearchQuery.isBlank()) otherApps
+        else otherApps.filter { it.label.contains(appsSearchQuery, ignoreCase = true) }
     }
 
     LaunchedEffect(settings.firstLaunchPreview, firstLaunchHistoryRequested) {
@@ -569,18 +587,20 @@ fun BlackWhiteApp() {
                         ) {
                             AppsHeader(
                                 settings = effectiveSettings,
+                                searchQuery = appsSearchQuery,
+                                onSearchQueryChange = { appsSearchQuery = it },
                                 onOpenPro = { currentScreen = AppScreen.Pro }
                             )
                         }
                     }
-                    if (selectedApps.isNotEmpty()) {
+                    if (filteredSelectedApps.isNotEmpty()) {
                         item {
                             AppsGroupHeader(
                                 title = "Выбранные приложения",
                                 description = null
                             )
                         }
-                        items(selectedApps, key = { "selected_${it.packageName}" }) { app ->
+                        items(filteredSelectedApps, key = { "selected_${it.packageName}" }) { app ->
                             AppRow(
                                 app = app,
                                 checked = true,
@@ -591,14 +611,14 @@ fun BlackWhiteApp() {
                             )
                         }
                     }
-                    if (recommendedApps.isNotEmpty()) {
+                    if (filteredRecommendedApps.isNotEmpty()) {
                         item {
                             AppsGroupHeader(
                                 title = "Соцсети",
                                 description = null
                             )
                         }
-                        items(recommendedApps, key = { "recommended_${it.packageName}" }) { app ->
+                        items(filteredRecommendedApps, key = { "recommended_${it.packageName}" }) { app ->
                             val checked = settings.selectedPackages.contains(app.packageName) ||
                                 pendingSelectedPackage == app.packageName
                             val locked = !checked && !effectiveSettings.canSelectMore(app.packageName)
@@ -627,7 +647,7 @@ fun BlackWhiteApp() {
                             )
                         }
                     }
-                    items(otherApps, key = { it.packageName }) { app ->
+                    items(filteredOtherApps, key = { it.packageName }) { app ->
                         val checked = settings.selectedPackages.contains(app.packageName) ||
                             pendingSelectedPackage == app.packageName
                         val locked = !checked && !effectiveSettings.canSelectMore(app.packageName)
@@ -718,25 +738,52 @@ private fun HeroCard(
             add(notice)
         }
     }
+    val modeText = if (settings.isPro && settings.scheduleEnabled) {
+        val weekday = settings.daySchedules[1] ?: DaySchedule()
+        "● По расписанию (${weekday.shortRange()})"
+    } else {
+        "● Круглосуточно"
+    }
+
     SectionCard {
-        Text(
-            when {
-                !hasSelectedApps -> "Выберите приложения"
-                !settings.isAppEnabled -> "Выключено до завтра"
-                isPaused -> "Пауза: ${settings.pauseRemainingLabel(nowMillis)}"
-                settings.isAppEnabled -> "Защита включена"
-                else -> "Выключено"
-            },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = when {
-                !hasSelectedApps -> Color(0xFF444444)
-                !settings.isAppEnabled -> Color(0xFFB3261E)
-                isPaused -> Color(0xFF8A6D00)
-                settings.isAppEnabled -> Color(0xFF146C43)
-                else -> Color(0xFF444444)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                when {
+                    !hasSelectedApps -> "Выберите приложения"
+                    !settings.isAppEnabled -> "Выключено до завтра"
+                    isPaused -> "Пауза: ${settings.pauseRemainingLabel(nowMillis)}"
+                    settings.isAppEnabled -> "Защита включена"
+                    else -> "Выключено"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    !hasSelectedApps -> Color(0xFF444444)
+                    !settings.isAppEnabled -> Color(0xFFB3261E)
+                    isPaused -> Color(0xFF8A6D00)
+                    settings.isAppEnabled -> Color(0xFF146C43)
+                    else -> Color(0xFF444444)
+                }
+            )
+            if (hasSelectedApps && settings.isAppEnabled && !isPaused) {
+                Surface(
+                    color = Color(0xFFEAF4EE),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        modeText,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF146C43)
+                    )
+                }
             }
-        )
+        }
         if (!hasSelectedApps) {
             Text(
                 if (accessibilityEnabled) {
@@ -2361,29 +2408,67 @@ private fun ProgressTableValue(
 @Composable
 private fun AppsHeader(
     settings: BlackWhiteSettings,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
     onOpenPro: () -> Unit
 ) {
-    if (settings.isPro) return
-    SectionCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "В Free можно выбрать 2 приложения. Pro снимает лимит.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF8A6D00)
-                )
-                if (settings.selectedPackages.size >= BlackWhiteSettings.FREE_APP_LIMIT) {
-                    Spacer(Modifier.height(8.dp))
+    val appsCountLabel = if (settings.isPro) {
+        "${settings.selectedPackages.size}"
+    } else {
+        "${settings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)}/${BlackWhiteSettings.FREE_APP_LIMIT}"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!settings.isPro && settings.selectedPackages.size >= BlackWhiteSettings.FREE_APP_LIMIT) {
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "В Free можно выбрать 2 приложения. Pro снимает лимит.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF8A6D00),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Button(onClick = onOpenPro) {
                         Text("Снять лимит")
                     }
                 }
             }
         }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = onSearchQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text("Поиск приложений...") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                Surface(
+                    color = Color(0xFFFFF1B8),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Text(
+                        appsCountLabel,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF222222)
+                    )
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Color(0xFF222222),
+                unfocusedBorderColor = Color(0xFFCCCCCC),
+                focusedContainerColor = Color.White,
+                unfocusedContainerColor = Color.White
+            )
+        )
     }
 }
 
@@ -3256,6 +3341,134 @@ private fun List<UsageStats>.toDailyUsageByPackage(): Map<Long, Map<String, Long
                 .filterValues { it > 0L }
         }
         .filterValues { it.isNotEmpty() }
+}
+
+@Preview
+@Composable
+private fun DesignProposalsPreview() {
+    BlackWhiteTheme {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFFF7F7F2))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("1. Главный экран · Бэйджик режима", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Защита включена", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF146C43))
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                            color = Color(0xFFEAF4EE),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("● По расписанию (09:00–22:00)", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = Color(0xFF146C43))
+                        }
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("2. Выбор приложений · Счётчик в поиске", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = "",
+                        onValueChange = {},
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("Поиск приложений...") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = {
+                            Surface(
+                                color = Color(0xFFFFF1B8),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Text("2/2", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Color(0xFF222222),
+                            unfocusedBorderColor = Color(0xFFCCCCCC),
+                            focusedContainerColor = Color.White,
+                            unfocusedContainerColor = Color.White
+                        )
+                    )
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("3. Прогресс · Индикаторы динамики", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                    Spacer(Modifier.height(8.dp))
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)), elevation = CardDefaults.cardElevation(0.dp)) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth()) {
+                                Text("Приложение", modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+                                Text("Было", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+                                Text("Стало", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+                            }
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(0.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("YouTube", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Medium)
+                                    Text("1ч 45м", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+                                    Text("🟢 ↓ 45м", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF146C43))
+                                }
+                            }
+                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(0.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Instagram", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Medium)
+                                    Text("1ч 10м", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+                                    Text("🟢 ↓ 30м", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF146C43))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("4. Расписание · Иконки День / Ночь", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                    Spacer(Modifier.height(8.dp))
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)), elevation = CardDefaults.cardElevation(0.dp), shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                            Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE0E0DA))) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("☀️ ", fontSize = 14.sp)
+                                    Text("09:00", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                                }
+                            }
+                            Text(" – ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF666666), modifier = Modifier.padding(horizontal = 8.dp))
+                            Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE0E0DA))) {
+                                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("🌙 ", fontSize = 14.sp)
+                                    Text("22:00", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun Context.appInstallEpochDay(): Long {
