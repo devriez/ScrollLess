@@ -452,6 +452,7 @@ fun BlackWhiteApp() {
                     }
 
                     item(key = "home_developer_pro_card") {
+                        Spacer(Modifier.height(32.dp))
                         DeveloperProCard(
                             settings = settings,
                             onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
@@ -1252,27 +1253,9 @@ private fun SettingsNavCard(
             )
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
-                selected = isScheduleActive,
+                selected = false,
                 onClick = onScheduleClick,
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = Color.Transparent,
-                    selectedContainerColor = Color(0xFFEAF4EE),
-                    labelColor = Color(0xFF444444),
-                    selectedLabelColor = Color(0xFF146C43)
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = isScheduleActive,
-                    borderColor = Color(0xFFCCCCCC),
-                    selectedBorderColor = Color(0xFF146C43)
-                ),
-                label = {
-                    HeroButtonContent(
-                        icon = Icons.Default.Schedule,
-                        label = "",
-                        tint = if (isScheduleActive) Color(0xFF146C43) else Color(0xFF444444)
-                    )
-                }
+                label = { HeroButtonContent(Icons.Default.Schedule, "") }
             )
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
