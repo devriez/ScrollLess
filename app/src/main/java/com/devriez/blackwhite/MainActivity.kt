@@ -749,7 +749,7 @@ private fun HeroCard(
             )
         }
         Spacer(Modifier.height(12.dp))
-        val isPowerActive = hasSelectedApps && settings.isAppEnabled && !isPaused && allowedRemainingLabel.isBlank()
+        val isPowerActive = hasSelectedApps && settings.isAppEnabled && !isPaused
         val isPause15Active = isPaused
         val isPause60Active = allowedRemainingLabel.isNotBlank() || (hasSelectedApps && !settings.isAppEnabled)
 
