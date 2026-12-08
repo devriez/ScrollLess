@@ -12,6 +12,10 @@ import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -319,30 +323,34 @@ fun BlackWhiteApp() {
             )
         }
     ) { padding ->
-        key(currentScreen) {
+        AnimatedContent(
+            targetState = currentScreen,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "screen_transition",
+            modifier = Modifier.padding(padding)
+        ) { targetScreen ->
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(currentScreen) {
+                    .pointerInput(targetScreen) {
                         var totalDragX = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDragX = 0f },
                             onHorizontalDrag = { _, dragAmount -> totalDragX += dragAmount },
                             onDragEnd = {
-                                if (currentScreen != AppScreen.Home && totalDragX > 140f) {
+                                if (targetScreen != AppScreen.Home && totalDragX > 140f) {
                                     currentScreen = AppScreen.Home
                                 }
                             }
                         )
                     }
                     .background(Color(0xFFF7F7F2))
-                    .padding(padding)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                when (currentScreen) {
+                when (targetScreen) {
                     AppScreen.Home -> {
                         if (!settings.introDismissed) {
                             item(key = "home_intro_card") {
