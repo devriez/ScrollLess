@@ -445,7 +445,8 @@ fun BlackWhiteApp() {
                                     store.setFirstLaunchPreview(enabled)
                                     if (enabled) listState.animateScrollToItem(0)
                                 }
-                            }
+                            },
+                            onResetPauses = { scope.launch { store.resetBreakCounters() } }
                         )
                     }
                 }
@@ -2606,61 +2607,93 @@ private fun DeveloperProCard(
     settings: BlackWhiteSettings,
     onProChange: (Boolean) -> Unit,
     onTestStatsChange: (Boolean) -> Unit,
-    onFirstLaunchPreviewChange: (Boolean) -> Unit
+    onFirstLaunchPreviewChange: (Boolean) -> Unit,
+    onResetPauses: () -> Unit
 ) {
-    SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Инструменты разработчика · Pro", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    var expanded by remember { mutableStateOf(false) }
+
+    Spacer(Modifier.height(16.dp))
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFEDEDE8)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Color(0xFFDDDDCB))
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    if (settings.isPro) {
-                        "Платная версия для теста: без лимита приложений и с расписанием."
-                    } else {
-                        "Бесплатная версия: можно выбрать максимум 2 приложения."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF444444)
+                    "🛠️ Инструменты разработчика",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF555555),
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color(0xFF666666)
                 )
             }
-            Switch(checked = settings.isPro, onCheckedChange = onProChange)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Тестовая статистика", fontWeight = FontWeight.Medium)
-                Text(
-                    if (settings.testStatsEnabled) {
-                        "Подставляет демо-данные для проверки прогресса, графика и рекомендаций."
-                    } else {
-                        "Позволяет проверить экран прогресса без реальной истории Android."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF444444)
-                )
+
+            if (expanded) {
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Pro режим", fontWeight = FontWeight.Medium)
+                        Text(
+                            if (settings.isPro) "Платная версия: без лимита и с расписанием." else "Бесплатная версия: лимит 2 приложения.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF555555)
+                        )
+                    }
+                    Switch(checked = settings.isPro, onCheckedChange = onProChange)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Тестовая статистика", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Подставляет демо-данные для графиков и прогресса.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF555555)
+                        )
+                    }
+                    Switch(checked = settings.testStatsEnabled, onCheckedChange = onTestStatsChange)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Первый запуск", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Симулирует приветствие первого входа.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF555555)
+                        )
+                    }
+                    Switch(checked = settings.firstLaunchPreview, onCheckedChange = onFirstLaunchPreviewChange)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Сбросить количество пауз", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Использовано сегодня: ${settings.pauseCountToday}/${BlackWhiteSettings.DAILY_PAUSE_LIMIT}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFF555555)
+                        )
+                    }
+                    OutlinedButton(onClick = onResetPauses) {
+                        Text("Сбросить")
+                    }
+                }
             }
-            Switch(
-                checked = settings.testStatsEnabled,
-                onCheckedChange = onTestStatsChange
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Режим первого запуска", fontWeight = FontWeight.Medium)
-                Text(
-                    if (settings.firstLaunchPreview) {
-                        "Тестовый первый запуск включён. Выключи режим, чтобы вернуть свои данные."
-                    } else {
-                        "Показывает приветствие и состояние после установки, сохраняя текущие данные."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF444444)
-                )
-            }
-            Switch(
-                checked = settings.firstLaunchPreview,
-                onCheckedChange = onFirstLaunchPreviewChange
-            )
         }
     }
 }

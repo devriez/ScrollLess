@@ -523,6 +523,7 @@ class SettingsStore(private val context: Context) {
             it[Keys.allowedUntil] = 0L
             it[Keys.allowedAppDate] = today
             it[Keys.allowedAppCount] = 0
+            it[Keys.todayPauseIntervals] = ""
             it[Keys.breakHistory] = ""
         }
     }
