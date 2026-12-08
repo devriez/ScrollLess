@@ -1759,9 +1759,9 @@ private fun TodayTimelineCard(
                 .atZone(ZoneId.systemDefault())
                 .toLocalTime()
                 .hour
-            minOf(hour, 6).coerceIn(0, 12)
+            minOf(hour, 8).coerceIn(0, 12)
         } else {
-            0
+            8
         }
     }
 
@@ -1899,14 +1899,14 @@ private fun TodayTimelineCard(
                     filteredIntervals.forEach { interval ->
                         val startX = ((interval.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((interval.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
-                        val barWidth = maxOf(endX - startX, 1.dp.toPx())
+                        val barWidth = maxOf(endX - startX, 3.dp.toPx())
 
                         if (startX < width && endX > 0f) {
                             drawRoundRect(
                                 color = Color(0xFF3A6652),
                                 topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), appTopY),
                                 size = androidx.compose.ui.geometry.Size(barWidth, appBarHeight),
-                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
                             )
                         }
                     }
