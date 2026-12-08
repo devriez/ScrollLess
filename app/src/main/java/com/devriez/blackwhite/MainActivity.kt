@@ -1864,16 +1864,20 @@ private fun TodayTimelineCard(
             Box(modifier = Modifier.fillMaxWidth().height(36.dp)) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val width = size.width
-                    val height = size.height
+                    val totalHeight = size.height
+                    val trackMarginY = 4.dp.toPx()
+                    val trackHeight = totalHeight - trackMarginY * 2f
                     val cornerRadius = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx(), 6.dp.toPx())
 
+                    // Background track
                     drawRoundRect(
                         color = Color(0xFFE0E0DA),
-                        topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                        size = androidx.compose.ui.geometry.Size(width, height),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, trackMarginY),
+                        size = androidx.compose.ui.geometry.Size(width, trackHeight),
                         cornerRadius = cornerRadius
                     )
 
+                    // Draw Pause Intervals (15-min and 60-min)
                     allPauseIntervals.forEach { pause ->
                         val startX = ((pause.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((pause.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
@@ -1882,13 +1886,16 @@ private fun TodayTimelineCard(
                         if (startX < width && endX > 0f) {
                             drawRoundRect(
                                 color = if (pause.isLongPause) Color(0xFF8E24AA) else Color(0xFFD81B60),
-                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), 0f),
-                                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), trackMarginY),
+                                size = androidx.compose.ui.geometry.Size(barWidth, trackHeight),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx(), 2.dp.toPx())
                             )
                         }
                     }
 
+                    // Draw App Usage Intervals (centered inside track)
+                    val appBarHeight = trackHeight * 0.65f
+                    val appTopY = trackMarginY + (trackHeight - appBarHeight) / 2f
                     filteredIntervals.forEach { interval ->
                         val startX = ((interval.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((interval.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
@@ -1897,19 +1904,20 @@ private fun TodayTimelineCard(
                         if (startX < width && endX > 0f) {
                             drawRoundRect(
                                 color = Color(0xFF3A6652),
-                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), 0f),
-                                size = androidx.compose.ui.geometry.Size(barWidth, height),
+                                topLeft = androidx.compose.ui.geometry.Offset(startX.coerceAtLeast(0f), appTopY),
+                                size = androidx.compose.ui.geometry.Size(barWidth, appBarHeight),
                                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx(), 1.dp.toPx())
                             )
                         }
                     }
 
+                    // Draw Current time line (Gray line protruding top and bottom beyond track)
                     val currentX = ((nowMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                     if (currentX in 0f..width) {
                         drawLine(
-                            color = Color(0xFFB3261E),
+                            color = Color(0xFF666666),
                             start = androidx.compose.ui.geometry.Offset(currentX, 0f),
-                            end = androidx.compose.ui.geometry.Offset(currentX, height),
+                            end = androidx.compose.ui.geometry.Offset(currentX, totalHeight),
                             strokeWidth = 2.dp.toPx()
                         )
                     }
@@ -1952,6 +1960,10 @@ private fun TodayTimelineCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.size(10.dp).background(Color(0xFF8E24AA), RoundedCornerShape(2.dp)))
                     Text("Пауза 60м", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(modifier = Modifier.width(10.dp).height(2.dp).background(Color(0xFF666666)))
+                    Text("Сейчас", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
                 }
             }
         }
