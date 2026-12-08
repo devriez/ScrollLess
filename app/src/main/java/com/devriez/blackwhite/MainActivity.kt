@@ -813,7 +813,7 @@ private fun HeroCard(
                     !hasSelectedApps -> "Выберите приложения"
                     !settings.isAppEnabled -> "Выключено до завтра"
                     isPaused -> "Пауза: ${settings.pauseRemainingLabel(nowMillis)}"
-                    settings.isAppEnabled -> "Защита включена"
+                    settings.isAppEnabled -> "Фильтр включён"
                     else -> "Выключено"
                 },
                 style = MaterialTheme.typography.headlineSmall,
@@ -844,7 +844,7 @@ private fun HeroCard(
         if (!hasSelectedApps) {
             Text(
                 if (accessibilityEnabled) {
-                    "Защита заработает после выбора хотя бы одного приложения."
+                    "Фильтр заработает после выбора хотя бы одного приложения."
                 } else {
                     "Чтобы фильтр заработал, выбери приложения и включи Accessibility Service."
                 },
@@ -2730,7 +2730,7 @@ private fun ScheduleCard(
         ) {
             Column(Modifier.padding(14.dp)) {
                 Text(
-                    text = if (isEnabled) "Защита по расписанию" else "Защита 24/7",
+                    text = if (isEnabled) "Фильтр по расписанию" else "Фильтр 24/7",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isEnabled) Color(0xFF146C43) else Color(0xFF222222)
