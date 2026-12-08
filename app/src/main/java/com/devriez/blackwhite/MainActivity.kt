@@ -1598,8 +1598,7 @@ private fun UsageDashboard(
     TodayTimelineCard(
         totalTodayDuration = selectedToday,
         intervals = systemUsage.todayIntervals,
-        pauseIntervals = settings.todayPauseIntervals,
-        selectedPackages = settings.selectedPackages,
+        settings = settings,
         nowMillis = System.currentTimeMillis()
     )
 }
@@ -1608,10 +1607,11 @@ private fun UsageDashboard(
 private fun TodayTimelineCard(
     totalTodayDuration: Long,
     intervals: List<AppUsageInterval>,
-    pauseIntervals: List<PauseInterval>,
-    selectedPackages: Set<String>,
+    settings: BlackWhiteSettings,
     nowMillis: Long
 ) {
+    val pauseIntervals = settings.todayPauseIntervals
+    val selectedPackages = settings.selectedPackages
     val todayStartMillis = remember {
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
@@ -1620,9 +1620,49 @@ private fun TodayTimelineCard(
             .sortedByDescending { it.startMillis }
     }
 
-    val earliestStartMillis = remember(filteredIntervals, pauseIntervals) {
+    val allPauseIntervals = remember(pauseIntervals, settings.pauseCountToday, settings.allowedAppCountToday, settings.pausedUntilMillis, settings.allowedUntilMillis, nowMillis) {
+        val result = pauseIntervals.toMutableList()
+
+        if (settings.pausedUntilMillis > nowMillis) {
+            val pStart = (settings.pausedUntilMillis - 15 * 60_000L).coerceAtMost(nowMillis)
+            if (result.none { !it.isLongPause && Math.abs(it.startMillis - pStart) < 30_000L }) {
+                result.add(PauseInterval(isLongPause = false, startMillis = pStart, endMillis = settings.pausedUntilMillis))
+            }
+        }
+
+        if (settings.allowedUntilMillis > nowMillis && settings.allowedPackageName.isNotBlank()) {
+            val aStart = (settings.allowedUntilMillis - BlackWhiteSettings.ONE_APP_ALLOW_MINUTES * 60_000L).coerceAtMost(nowMillis)
+            if (result.none { it.isLongPause && Math.abs(it.startMillis - aStart) < 30_000L }) {
+                result.add(PauseInterval(isLongPause = true, startMillis = aStart, endMillis = settings.allowedUntilMillis, packageName = settings.allowedPackageName))
+            }
+        }
+
+        val recordedShortPauses = result.count { !it.isLongPause }
+        if (recordedShortPauses < settings.pauseCountToday) {
+            val missingCount = settings.pauseCountToday - recordedShortPauses
+            repeat(missingCount) { idx ->
+                val anchorSession = filteredIntervals.getOrNull(idx)
+                val pStart = anchorSession?.startMillis ?: (nowMillis - TimeUnit.HOURS.toMillis(idx.toLong() + 1L))
+                result.add(PauseInterval(isLongPause = false, startMillis = pStart, endMillis = pStart + 15 * 60_000L))
+            }
+        }
+
+        val recordedLongPauses = result.count { it.isLongPause }
+        if (recordedLongPauses < settings.allowedAppCountToday) {
+            val missingCount = settings.allowedAppCountToday - recordedLongPauses
+            repeat(missingCount) { idx ->
+                val anchorSession = filteredIntervals.getOrNull(idx)
+                val aStart = anchorSession?.startMillis ?: (nowMillis - TimeUnit.HOURS.toMillis(idx.toLong() + 2L))
+                result.add(PauseInterval(isLongPause = true, startMillis = aStart, endMillis = aStart + 60 * 60_000L))
+            }
+        }
+
+        result
+    }
+
+    val earliestStartMillis = remember(filteredIntervals, allPauseIntervals) {
         val appMin = filteredIntervals.minOfOrNull { it.startMillis }
-        val pauseMin = pauseIntervals.minOfOrNull { it.startMillis }
+        val pauseMin = allPauseIntervals.minOfOrNull { it.startMillis }
         when {
             appMin != null && pauseMin != null -> minOf(appMin, pauseMin)
             appMin != null -> appMin
@@ -1752,7 +1792,7 @@ private fun TodayTimelineCard(
                         cornerRadius = cornerRadius
                     )
 
-                    pauseIntervals.forEach { pause ->
+                    allPauseIntervals.forEach { pause ->
                         val startX = ((pause.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((pause.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val barWidth = maxOf(endX - startX, 3.dp.toPx())
