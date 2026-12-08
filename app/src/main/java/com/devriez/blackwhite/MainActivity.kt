@@ -740,7 +740,7 @@ private fun HeroCard(
     }
     val modeText = if (settings.isPro && settings.scheduleEnabled) {
         val weekday = settings.daySchedules[1] ?: DaySchedule()
-        "● По расписанию (${weekday.shortRange()})"
+        "● ${weekday.shortRange()}"
     } else {
         "● Круглосуточно"
     }
