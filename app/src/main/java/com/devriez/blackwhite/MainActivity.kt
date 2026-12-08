@@ -748,6 +748,10 @@ private fun HeroCard(
             )
         }
         Spacer(Modifier.height(12.dp))
+        val isPowerActive = hasSelectedApps && settings.isAppEnabled && !isPaused && allowedRemainingLabel.isBlank()
+        val isPause15Active = isPaused
+        val isPause60Active = allowedRemainingLabel.isNotBlank() || (hasSelectedApps && !settings.isAppEnabled)
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -755,27 +759,74 @@ private fun HeroCard(
         ) {
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
-                selected = hasSelectedApps && settings.isAppEnabled && !isPaused,
+                selected = isPowerActive,
                 onClick = onEnable,
-                label = { HeroButtonContent(Icons.Default.PowerSettingsNew, "") }
-            )
-            FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
-                selected = isPaused,
-                onClick = onPause15,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = Color(0xFFEAF4EE),
+                    labelColor = Color(0xFF444444),
+                    selectedLabelColor = Color(0xFF146C43)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isPowerActive,
+                    borderColor = Color(0xFFCCCCCC),
+                    selectedBorderColor = Color(0xFF146C43)
+                ),
                 label = {
-                    HeroButtonContent(Icons.Default.Pause, "")
+                    HeroButtonContent(
+                        icon = Icons.Default.PowerSettingsNew,
+                        label = "",
+                        tint = if (isPowerActive) Color(0xFF146C43) else Color(0xFF444444)
+                    )
                 }
             )
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
-                selected = allowedRemainingLabel.isNotBlank() || (hasSelectedApps && !settings.isAppEnabled),
-                onClick = onPause60,
+                selected = isPause15Active,
+                onClick = onPause15,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = Color(0xFFFDF2F2),
+                    labelColor = Color(0xFF444444),
+                    selectedLabelColor = Color(0xFFB3261E)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isPause15Active,
+                    borderColor = Color(0xFFCCCCCC),
+                    selectedBorderColor = Color(0xFFB3261E)
+                ),
                 label = {
                     HeroButtonContent(
-                        Icons.Default.Stop,
-                        "",
-                        iconSize = 30.dp
+                        icon = Icons.Default.Pause,
+                        label = "",
+                        tint = if (isPause15Active) Color(0xFFB3261E) else Color(0xFF444444)
+                    )
+                }
+            )
+            FilterChip(
+                modifier = Modifier.weight(1f).height(58.dp),
+                selected = isPause60Active,
+                onClick = onPause60,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = Color(0xFFFDF2F2),
+                    labelColor = Color(0xFF444444),
+                    selectedLabelColor = Color(0xFFB3261E)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isPause60Active,
+                    borderColor = Color(0xFFCCCCCC),
+                    selectedBorderColor = Color(0xFFB3261E)
+                ),
+                label = {
+                    HeroButtonContent(
+                        icon = Icons.Default.Stop,
+                        label = "",
+                        iconSize = 30.dp,
+                        tint = if (isPause60Active) Color(0xFFB3261E) else Color(0xFF444444)
                     )
                 }
             )
@@ -1131,6 +1182,8 @@ private fun SettingsNavCard(
     SectionCard {
         Text("Настройки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
+        val isScheduleActive = settings.isPro && settings.scheduleEnabled
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1149,9 +1202,27 @@ private fun SettingsNavCard(
             )
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
-                selected = settings.isPro && settings.scheduleEnabled,
+                selected = isScheduleActive,
                 onClick = onScheduleClick,
-                label = { HeroButtonContent(Icons.Default.Schedule, "") }
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = Color.Transparent,
+                    selectedContainerColor = Color(0xFFEAF4EE),
+                    labelColor = Color(0xFF444444),
+                    selectedLabelColor = Color(0xFF146C43)
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isScheduleActive,
+                    borderColor = Color(0xFFCCCCCC),
+                    selectedBorderColor = Color(0xFF146C43)
+                ),
+                label = {
+                    HeroButtonContent(
+                        icon = Icons.Default.Schedule,
+                        label = "",
+                        tint = if (isScheduleActive) Color(0xFF146C43) else Color(0xFF444444)
+                    )
+                }
             )
             FilterChip(
                 modifier = Modifier.weight(1f).height(58.dp),
@@ -1259,12 +1330,22 @@ private fun AppsButtonContent() {
 }
 
 @Composable
-private fun HeroButtonContent(icon: ImageVector, label: String, iconSize: Dp = 24.dp) {
+private fun HeroButtonContent(
+    icon: ImageVector,
+    label: String,
+    iconSize: Dp = 24.dp,
+    tint: Color = Color.Unspecified
+) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
         if (label.isNotBlank()) {
             Text(
                 label,
