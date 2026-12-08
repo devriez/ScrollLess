@@ -467,7 +467,7 @@ fun BlackWhiteApp() {
                     }
 
                     item(key = "home_developer_pro_card") {
-                        Spacer(Modifier.height(132.dp))
+                        Spacer(Modifier.height(282.dp))
                         DeveloperProCard(
                             settings = settings,
                             onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
