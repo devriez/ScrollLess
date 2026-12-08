@@ -1547,8 +1547,7 @@ private fun UsageCard(
 
     SectionCard {
         if (!detailed) {
-            Text("Результат ScrollLess", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("в выбранных приложениях", style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
+            Text("Использование выбранных приложений в день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
         }
         if (!usageStatsGranted) {
