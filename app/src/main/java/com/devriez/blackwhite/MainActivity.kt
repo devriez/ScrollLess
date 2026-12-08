@@ -740,9 +740,9 @@ private fun HeroCard(
     }
     val modeText = if (settings.isPro && settings.scheduleEnabled) {
         val weekday = settings.daySchedules[1] ?: DaySchedule()
-        "● ${weekday.shortRange()}"
+        weekday.shortRange()
     } else {
-        "● Круглосуточно"
+        "Круглосуточно"
     }
 
     SectionCard {
@@ -1623,8 +1623,7 @@ private fun UsageCard(
                 SectionHeaderRow(
                     title = "На какие еще приложения уходит время",
                     expanded = candidatesExpanded,
-                    onClick = { candidatesExpanded = !candidatesExpanded },
-                    fontWeight = FontWeight.Normal
+                    onClick = { candidatesExpanded = !candidatesExpanded }
                 )
                 if (candidatesExpanded) {
                     Spacer(Modifier.height(8.dp))
