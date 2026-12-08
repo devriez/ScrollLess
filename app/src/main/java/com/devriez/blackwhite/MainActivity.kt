@@ -179,6 +179,7 @@ private val SystemAppPackageDenylist = setOf(
 
 private enum class AppScreen(val title: String) {
     Home("ScrollLess"),
+    Settings("Настройки"),
     Pause("Выключение"),
     Progress("Прогресс"),
     Apps("Приложения"),
@@ -307,6 +308,13 @@ fun BlackWhiteApp() {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
                         }
                     }
+                },
+                actions = {
+                    if (currentScreen == AppScreen.Home) {
+                        IconButton(onClick = { currentScreen = AppScreen.Settings }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Настройки")
+                        }
+                    }
                 }
             )
         }
@@ -394,15 +402,6 @@ fun BlackWhiteApp() {
                             }
                         }
 
-                        item(key = "home_settings_nav") {
-                            SettingsNavCard(
-                                settings = effectiveSettings,
-                                onAppsClick = { currentScreen = AppScreen.Apps },
-                                onScheduleClick = { currentScreen = AppScreen.Schedule },
-                                onFilterClick = { currentScreen = AppScreen.Color }
-                            )
-                        }
-
                     item(key = "home_usage_card") {
                         val previewUsageStatsGranted = if (settings.testStatsEnabled) {
                             true
@@ -452,7 +451,7 @@ fun BlackWhiteApp() {
                     }
 
                     item(key = "home_developer_pro_card") {
-                        Spacer(Modifier.height(32.dp))
+                        Spacer(Modifier.height(132.dp))
                         DeveloperProCard(
                             settings = settings,
                             onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
@@ -467,6 +466,34 @@ fun BlackWhiteApp() {
                                 }
                             },
                             onResetPauses = { scope.launch { store.resetBreakCounters() } }
+                        )
+                    }
+                }
+
+                AppScreen.Settings -> {
+                    item(key = "settings_menu_card") {
+                        SettingsNavCard(
+                            settings = effectiveSettings,
+                            onAppsClick = { currentScreen = AppScreen.Apps },
+                            onScheduleClick = { currentScreen = AppScreen.Schedule },
+                            onFilterClick = { currentScreen = AppScreen.Color }
+                        )
+                    }
+                    item(key = "settings_color_card") {
+                        ModeCard(
+                            settings = settings,
+                            onQuickFilterStyleChange = { style -> scope.launch { store.setQuickFilterStyle(style) } },
+                            onTriggerDemoRamp = { scope.launch { store.triggerDemoRamp(5000L) } }
+                        )
+                    }
+                    item(key = "settings_schedule_card") {
+                        ScheduleCard(
+                            settings = settings,
+                            onOpenPro = { currentScreen = AppScreen.Pro },
+                            onScheduleChange = { enabled -> scope.launch { store.setScheduleEnabled(enabled) } },
+                            onScheduleForDaysChange = { days, startHour, startMinute, endHour, endMinute ->
+                                scope.launch { store.setScheduleForDays(days, startHour, startMinute, endHour, endMinute) }
+                            }
                         )
                     }
                 }
