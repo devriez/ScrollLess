@@ -946,7 +946,7 @@ private fun HeroCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
+                modifier = Modifier.weight(1f).height(60.dp),
                 selected = isPowerActive,
                 onClick = onEnable,
                 colors = FilterChipDefaults.filterChipColors(
@@ -964,13 +964,13 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.PowerSettingsNew,
-                        label = "",
+                        label = if (isPaused || allowedRemainingLabel.isNotBlank()) "Включить" else "Включён",
                         tint = if (isPowerActive) Color(0xFF146C43) else Color(0xFF444444)
                     )
                 }
             )
             FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
+                modifier = Modifier.weight(1f).height(60.dp),
                 selected = isPause15Active,
                 onClick = onPause15,
                 colors = FilterChipDefaults.filterChipColors(
@@ -988,7 +988,7 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Pause,
-                        label = "",
+                        label = "15 мин",
                         totalSegments = BlackWhiteSettings.DAILY_PAUSE_LIMIT,
                         availableSegments = (BlackWhiteSettings.DAILY_PAUSE_LIMIT - pauseCount).coerceAtLeast(0),
                         tint = if (isPause15Active) Color(0xFFB3261E) else Color(0xFF444444)
@@ -996,7 +996,7 @@ private fun HeroCard(
                 }
             )
             FilterChip(
-                modifier = Modifier.weight(1f).height(58.dp),
+                modifier = Modifier.weight(1f).height(60.dp),
                 selected = isPause60Active,
                 onClick = onPause60,
                 colors = FilterChipDefaults.filterChipColors(
@@ -1014,32 +1014,13 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Stop,
-                        label = "",
+                        label = "1 час",
                         totalSegments = BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT,
                         availableSegments = (BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT - allowedCount).coerceAtLeast(0),
-                        iconSize = 24.dp,
+                        iconSize = 22.dp,
                         tint = if (isPause60Active) Color(0xFFB3261E) else Color(0xFF444444)
                     )
                 }
-            )
-        }
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HeroButtonCaption(
-                "вкл",
-                Modifier.weight(1f)
-            )
-            HeroButtonCaption(
-                "$pauseCount/${BlackWhiteSettings.DAILY_PAUSE_LIMIT}",
-                Modifier.weight(1f)
-            )
-            HeroButtonCaption(
-                "$allowedCount/${BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT}",
-                Modifier.weight(1f)
             )
         }
         if (heroMessages.isNotEmpty()) {
