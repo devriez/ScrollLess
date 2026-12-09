@@ -923,20 +923,6 @@ private fun HeroCard(
                     else -> Color(0xFF444444)
                 }
             )
-            if (hasSelectedApps && settings.isAppEnabled && !isPaused) {
-                Surface(
-                    color = Color(0xFFEAF4EE),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(
-                        modeText,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = Color(0xFF146C43)
-                    )
-                }
-            }
         }
         if (!hasSelectedApps) {
             Text(
@@ -978,7 +964,7 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.PowerSettingsNew,
-                        label = if (isPaused || allowedRemainingLabel.isNotBlank()) "Включить" else "Включён",
+                        label = "",
                         tint = if (isPowerActive) Color(0xFF146C43) else Color(0xFF444444)
                     )
                 }
@@ -1002,7 +988,7 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Pause,
-                        label = "15 мин",
+                        label = "",
                         totalSegments = BlackWhiteSettings.DAILY_PAUSE_LIMIT,
                         availableSegments = (BlackWhiteSettings.DAILY_PAUSE_LIMIT - pauseCount).coerceAtLeast(0),
                         tint = if (isPause15Active) Color(0xFFB3261E) else Color(0xFF444444)
@@ -1028,7 +1014,7 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Stop,
-                        label = "1 час",
+                        label = "",
                         totalSegments = BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT,
                         availableSegments = (BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT - allowedCount).coerceAtLeast(0),
                         iconSize = 24.dp,
@@ -1870,23 +1856,6 @@ private fun UsageDashboard(
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF146C43)
             )
-        }
-        if (averageSaved > 0L) {
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                color = Color(0xFFEAF4EE),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    "🟢 -${averageSaved.formatDuration()} в день",
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF146C43),
-                    textAlign = TextAlign.Center
-                )
-            }
         }
         return
     }
