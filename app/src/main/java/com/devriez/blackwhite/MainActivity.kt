@@ -418,6 +418,103 @@ fun BlackWhiteApp() {
                             }
                         }
 
+                        item(key = "home_nav_tickers") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    val appsSubtitle = if (effectiveSettings.isPro) {
+                                        "${effectiveSettings.selectedPackages.size}"
+                                    } else {
+                                        "${effectiveSettings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)} из ${BlackWhiteSettings.FREE_APP_LIMIT}"
+                                    }
+                                    Surface(
+                                        onClick = { currentScreen = AppScreen.Apps },
+                                        color = Color(0xFFF1F1EC),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "📱 Отслеживаемые приложения",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    appsSubtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF666666)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF888888),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val scheduleSubtitle = if (effectiveSettings.isPro && effectiveSettings.scheduleEnabled) {
+                                        val weekday = effectiveSettings.daySchedules[1] ?: DaySchedule()
+                                        weekday.shortRange()
+                                    } else {
+                                        "Круглосуточно"
+                                    }
+                                    Surface(
+                                        onClick = { currentScreen = AppScreen.Schedule },
+                                        color = Color(0xFFF1F1EC),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "🕒 Расписание защиты",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    scheduleSubtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = Color(0xFF666666)
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    tint = Color(0xFF888888),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                     item(key = "home_usage_card") {
                         val previewUsageStatsGranted = if (settings.testStatsEnabled) {
                             true
@@ -881,7 +978,7 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.PowerSettingsNew,
-                        label = "",
+                        label = if (isPaused || allowedRemainingLabel.isNotBlank()) "Включить" else "Включён",
                         tint = if (isPowerActive) Color(0xFF146C43) else Color(0xFF444444)
                     )
                 }
@@ -905,7 +1002,9 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Pause,
-                        label = "",
+                        label = "15 мин",
+                        totalSegments = BlackWhiteSettings.DAILY_PAUSE_LIMIT,
+                        availableSegments = (BlackWhiteSettings.DAILY_PAUSE_LIMIT - pauseCount).coerceAtLeast(0),
                         tint = if (isPause15Active) Color(0xFFB3261E) else Color(0xFF444444)
                     )
                 }
@@ -929,8 +1028,10 @@ private fun HeroCard(
                 label = {
                     HeroButtonContent(
                         icon = Icons.Default.Stop,
-                        label = "",
-                        iconSize = 30.dp,
+                        label = "1 час",
+                        totalSegments = BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT,
+                        availableSegments = (BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT - allowedCount).coerceAtLeast(0),
+                        iconSize = 24.dp,
                         tint = if (isPause60Active) Color(0xFFB3261E) else Color(0xFF444444)
                     )
                 }
@@ -1420,6 +1521,8 @@ private fun AppsButtonContent() {
 private fun HeroButtonContent(
     icon: ImageVector,
     label: String,
+    totalSegments: Int = 0,
+    availableSegments: Int = 0,
     iconSize: Dp = 24.dp,
     tint: Color = Color.Unspecified
 ) {
@@ -1437,8 +1540,42 @@ private fun HeroButtonContent(
             Text(
                 label,
                 textAlign = TextAlign.Center,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1
+            )
+        }
+        if (totalSegments > 0) {
+            SegmentedIndicator(
+                totalSegments = totalSegments,
+                availableSegments = availableSegments
+            )
+        }
+    }
+}
+
+@Composable
+private fun SegmentedIndicator(
+    totalSegments: Int,
+    availableSegments: Int,
+    activeColor: Color = Color(0xFF555555),
+    inactiveColor: Color = Color(0xFFE0E0DA)
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 2.dp)
+    ) {
+        repeat(totalSegments) { index ->
+            val isFilled = index < availableSegments
+            Box(
+                modifier = Modifier
+                    .width(10.dp)
+                    .height(3.dp)
+                    .background(
+                        color = if (isFilled) activeColor else inactiveColor,
+                        shape = RoundedCornerShape(2.dp)
+                    )
             )
         }
     }
@@ -1586,7 +1723,7 @@ private fun UsageCard(
 
     SectionCard {
         if (!detailed) {
-            Text("Использование выбранных приложений в день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Результат за день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
         }
         if (!usageStatsGranted) {
@@ -1714,12 +1851,43 @@ private fun UsageDashboard(
     if (baselineAverageDaily <= 0L) return
 
     val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
+    val averageSaved = averageDelta.coerceAtLeast(0L)
 
     if (!showTrend) {
-        ProgressComparisonCard(
-            beforeDuration = baselineAverageDaily,
-            afterDuration = selectedAfterDaily
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                "Было: ${baselineAverageDaily.formatDuration()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF666666)
+            )
+            Text(
+                "Сейчас: ${selectedAfterDaily.formatDuration()}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF146C43)
+            )
+        }
+        if (averageSaved > 0L) {
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                color = Color(0xFFEAF4EE),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    "🟢 -${averageSaved.formatDuration()} в день",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF146C43),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
         return
     }
 
@@ -3269,6 +3437,16 @@ private fun AppRow(
     }
 }
 
+
+
+
+
+
+
+
+
+
+
 @Composable
 private fun SectionCard(
     content: @Composable ColumnScope.() -> Unit
@@ -3457,133 +3635,7 @@ private fun List<UsageStats>.toDailyUsageByPackage(): Map<Long, Map<String, Long
         .filterValues { it.isNotEmpty() }
 }
 
-@Preview
-@Composable
-private fun DesignProposalsPreview() {
-    BlackWhiteTheme {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFFF7F7F2))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("1. Главный экран · Бэйджик режима", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Защита включена", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF146C43))
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = Color(0xFFEAF4EE),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("● По расписанию (09:00–22:00)", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = Color(0xFF146C43))
-                        }
-                    }
-                }
-            }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("2. Выбор приложений · Счётчик в поиске", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = "",
-                        onValueChange = {},
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("Поиск приложений...") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        trailingIcon = {
-                            Surface(
-                                color = Color(0xFFFFF1B8),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.padding(end = 8.dp)
-                            ) {
-                                Text("2/2", modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                            }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Color(0xFF222222),
-                            unfocusedBorderColor = Color(0xFFCCCCCC),
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = Color.White
-                        )
-                    )
-                }
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("3. Прогресс · Индикаторы динамики", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                    Spacer(Modifier.height(8.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)), elevation = CardDefaults.cardElevation(0.dp)) {
-                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth()) {
-                                Text("Приложение", modifier = Modifier.weight(1.2f), style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                                Text("Было", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                                Text("Стало", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                            }
-                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(0.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("YouTube", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Medium)
-                                    Text("1ч 45м", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                                    Text("🟢 ↓ 45м", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF146C43))
-                                }
-                            }
-                            Card(colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(0.dp)) {
-                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Instagram", modifier = Modifier.weight(1.2f), fontWeight = FontWeight.Medium)
-                                    Text("1ч 10м", modifier = Modifier.weight(0.7f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, color = Color(0xFF666666))
-                                    Text("🟢 ↓ 30м", modifier = Modifier.weight(0.9f), textAlign = TextAlign.End, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF146C43))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("4. Расписание · Иконки День / Ночь", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                    Spacer(Modifier.height(8.dp))
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)), elevation = CardDefaults.cardElevation(0.dp), shape = RoundedCornerShape(12.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE0E0DA))) {
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("☀️ ", fontSize = 14.sp)
-                                    Text("09:00", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                                }
-                            }
-                            Text(" – ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF666666), modifier = Modifier.padding(horizontal = 8.dp))
-                            Surface(shape = RoundedCornerShape(8.dp), color = Color.White, border = BorderStroke(1.dp, Color(0xFFE0E0DA))) {
-                                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("🌙 ", fontSize = 14.sp)
-                                    Text("22:00", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF222222))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 private fun Context.appInstallEpochDay(): Long {
     val firstInstallTime = runCatching {
