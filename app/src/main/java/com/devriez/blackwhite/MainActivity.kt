@@ -418,101 +418,43 @@ fun BlackWhiteApp() {
                             }
                         }
 
-                        item(key = "home_nav_tickers") {
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    val appsSubtitle = if (effectiveSettings.isPro) {
-                                        "${effectiveSettings.selectedPackages.size}"
-                                    } else {
-                                        "${effectiveSettings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)} из ${BlackWhiteSettings.FREE_APP_LIMIT}"
-                                    }
-                                    Surface(
-                                        onClick = { currentScreen = AppScreen.Apps },
-                                        color = Color(0xFFF1F1EC),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                "📱 Отслеживаемые приложения",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    appsSubtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Color(0xFF666666)
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF888888),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    val scheduleSubtitle = if (effectiveSettings.isPro && effectiveSettings.scheduleEnabled) {
-                                        val weekday = effectiveSettings.daySchedules[1] ?: DaySchedule()
-                                        weekday.shortRange()
-                                    } else {
-                                        "Круглосуточно"
-                                    }
-                                    Surface(
-                                        onClick = { currentScreen = AppScreen.Schedule },
-                                        color = Color(0xFFF1F1EC),
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                "🕒 Расписание защиты",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    scheduleSubtitle,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Color(0xFF666666)
-                                                )
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                    contentDescription = null,
-                                                    tint = Color(0xFF888888),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
+                        item(key = "home_apps_item") {
+                            val appsSubtitle = if (effectiveSettings.isPro) {
+                                "${effectiveSettings.selectedPackages.size} выбрано"
+                            } else {
+                                "${effectiveSettings.selectedPackages.size.coerceAtMost(BlackWhiteSettings.FREE_APP_LIMIT)}/${BlackWhiteSettings.FREE_APP_LIMIT} выбрано"
                             }
+                            SettingsItemCard(
+                                icon = Icons.Default.Apps,
+                                title = "Отслеживаемые приложения",
+                                subtitle = appsSubtitle,
+                                onClick = { currentScreen = AppScreen.Apps }
+                            )
+                        }
+
+                        item(key = "home_schedule_item") {
+                            val scheduleSubtitle = if (effectiveSettings.isPro && effectiveSettings.scheduleEnabled) {
+                                val weekday = effectiveSettings.daySchedules[1] ?: DaySchedule()
+                                weekday.shortRange()
+                            } else {
+                                "Круглосуточно"
+                            }
+                            SettingsItemCard(
+                                icon = Icons.Default.Schedule,
+                                title = "Расписание",
+                                subtitle = scheduleSubtitle,
+                                onClick = { currentScreen = AppScreen.Schedule }
+                            )
+                        }
+
+                        item(key = "home_color_item") {
+                            val modeSubtitle = if (effectiveSettings.quickFilterStyle == QuickFilterStyle.Dark) "Темный режим" else "Светлый режим"
+                            SettingsItemCard(
+                                icon = Icons.Default.Visibility,
+                                title = "Режим",
+                                subtitle = modeSubtitle,
+                                onClick = { currentScreen = AppScreen.Color }
+                            )
                         }
 
                     item(key = "home_usage_card") {
@@ -3386,6 +3328,8 @@ private fun AppRow(
         }
     }
 }
+
+
 
 
 
