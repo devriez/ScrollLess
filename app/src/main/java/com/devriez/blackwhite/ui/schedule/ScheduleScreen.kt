@@ -89,44 +89,24 @@ fun ScheduleCard(
             }
         }
 
-        if (!isEnabled) {
-            Spacer(Modifier.height(12.dp))
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    ScheduleTimePill(
-                        timeText = "Фильтр 24/7",
-                        onClick = {}
-                    )
-                }
+        Spacer(Modifier.height(16.dp))
+        ScheduleGroupRow(
+            label = "Будни",
+            schedule = weekdaySchedule,
+            enabled = isEnabled,
+            onScheduleChange = { startHour, startMinute, endHour, endMinute ->
+                onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
             }
-        } else {
-            Spacer(Modifier.height(16.dp))
-            ScheduleGroupRow(
-                label = "Будни",
-                schedule = weekdaySchedule,
-                onScheduleChange = { startHour, startMinute, endHour, endMinute ->
-                    onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
-                }
-            )
-            Spacer(Modifier.height(16.dp))
-            ScheduleGroupRow(
-                label = "Выходные",
-                schedule = weekendSchedule,
-                onScheduleChange = { startHour, startMinute, endHour, endMinute ->
-                    onScheduleForDaysChange(WeekendScheduleDays, startHour, startMinute, endHour, endMinute)
-                }
-            )
-        }
+        )
+        Spacer(Modifier.height(16.dp))
+        ScheduleGroupRow(
+            label = "Выходные",
+            schedule = weekendSchedule,
+            enabled = isEnabled,
+            onScheduleChange = { startHour, startMinute, endHour, endMinute ->
+                onScheduleForDaysChange(WeekendScheduleDays, startHour, startMinute, endHour, endMinute)
+            }
+        )
     }
 }
 
@@ -134,6 +114,7 @@ fun ScheduleCard(
 private fun ScheduleGroupRow(
     label: String,
     schedule: DaySchedule,
+    enabled: Boolean,
     onScheduleChange: (Int, Int, Int, Int) -> Unit
 ) {
     var activeTimePickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
@@ -142,11 +123,14 @@ private fun ScheduleGroupRow(
         Text(
             label,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            color = if (enabled) Color(0xFF222222) else Color(0xFF888888)
         )
 
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+            colors = CardDefaults.cardColors(
+                containerColor = if (enabled) Color(0xFFF1F1EC) else Color(0xFFF7F7F2)
+            ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
@@ -159,69 +143,75 @@ private fun ScheduleGroupRow(
             ) {
                 ScheduleTimePill(
                     timeText = formatTime(schedule.startHour, schedule.startMinute),
-                    onClick = { activeTimePickerTarget = TimePickerTarget.Start }
+                    enabled = enabled,
+                    onClick = { if (enabled) activeTimePickerTarget = TimePickerTarget.Start }
                 )
                 Text(
                     " – ",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF666666),
+                    color = if (enabled) Color(0xFF666666) else Color(0xFFAAAAAA),
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
                 ScheduleTimePill(
                     timeText = formatTime(schedule.endHour, schedule.endMinute),
-                    onClick = { activeTimePickerTarget = TimePickerTarget.End }
+                    enabled = enabled,
+                    onClick = { if (enabled) activeTimePickerTarget = TimePickerTarget.End }
                 )
             }
         }
     }
 
-    when (activeTimePickerTarget) {
-        TimePickerTarget.Start -> {
-            WheelTimePickerDialog(
-                title = "$label · Время начала",
-                initialHour = schedule.startHour,
-                initialMinute = schedule.startMinute,
-                onDismiss = { activeTimePickerTarget = null },
-                onConfirm = { h, m ->
-                    activeTimePickerTarget = null
-                    onScheduleChange(h, m, schedule.endHour, schedule.endMinute)
-                }
-            )
+    if (enabled) {
+        when (activeTimePickerTarget) {
+            TimePickerTarget.Start -> {
+                WheelTimePickerDialog(
+                    title = "$label · Время начала",
+                    initialHour = schedule.startHour,
+                    initialMinute = schedule.startMinute,
+                    onDismiss = { activeTimePickerTarget = null },
+                    onConfirm = { h, m ->
+                        activeTimePickerTarget = null
+                        onScheduleChange(h, m, schedule.endHour, schedule.endMinute)
+                    }
+                )
+            }
+            TimePickerTarget.End -> {
+                WheelTimePickerDialog(
+                    title = "$label · Время окончания",
+                    initialHour = schedule.endHour,
+                    initialMinute = schedule.endMinute,
+                    onDismiss = { activeTimePickerTarget = null },
+                    onConfirm = { h, m ->
+                        activeTimePickerTarget = null
+                        onScheduleChange(schedule.startHour, schedule.startMinute, h, m)
+                    }
+                )
+            }
+            null -> {}
         }
-        TimePickerTarget.End -> {
-            WheelTimePickerDialog(
-                title = "$label · Время окончания",
-                initialHour = schedule.endHour,
-                initialMinute = schedule.endMinute,
-                onDismiss = { activeTimePickerTarget = null },
-                onConfirm = { h, m ->
-                    activeTimePickerTarget = null
-                    onScheduleChange(schedule.startHour, schedule.startMinute, h, m)
-                }
-            )
-        }
-        null -> {}
     }
 }
 
 @Composable
 private fun ScheduleTimePill(
     timeText: String,
+    enabled: Boolean,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(8.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE0E0DA))
+        color = if (enabled) Color.White else Color(0xFFF1F1EC),
+        border = BorderStroke(1.dp, if (enabled) Color(0xFFE0E0DA) else Color(0xFFE0E0DA))
     ) {
         Text(
             timeText,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF222222)
+            color = if (enabled) Color(0xFF222222) else Color(0xFF999999)
         )
     }
 }
