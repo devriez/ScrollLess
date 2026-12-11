@@ -64,14 +64,14 @@ fun ModeCard(
                     demoPercent = 100
                     break
                 }
-                val simulatedMs = (elapsed.toFloat() / totalDemoTimeMs.toFloat()) * 120_000f
+                val simulatedMs = (elapsed.toFloat() / totalDemoTimeMs.toFloat()) * 60_000f
                 val midAlpha = if (settings.quickFilterStyle == QuickFilterStyle.Light) 220f else 205f
                 val alpha = if (simulatedMs <= 30_000f) {
                     val p = (simulatedMs / 30_000f).coerceIn(0f, 1f)
                     val sp = p * p * (3f - 2f * p)
                     sp * midAlpha
                 } else {
-                    val p = ((simulatedMs - 30_000f) / 90_000f).coerceIn(0f, 1f)
+                    val p = ((simulatedMs - 30_000f) / 30_000f).coerceIn(0f, 1f)
                     val sp = p * p * (3f - 2f * p)
                     midAlpha + sp * (255f - midAlpha)
                 }

@@ -510,9 +510,9 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         private const val PROTECTION_FLUSH_INTERVAL_MS = 5_000L
         private const val STICKY_FALLBACK_MS = 5_000L
         private const val OVERLAY_RAMP_UPDATE_MS = 250L
-        private const val OVERLAY_RAMP_DURATION_MS = 120_000L
+        private const val OVERLAY_RAMP_DURATION_MS = 60_000L
         private const val RAMP_STAGE1_DURATION_MS = 30_000L
-        private const val RAMP_RESET_DELAY_MS = 60_000L
+        private const val RAMP_RESET_DELAY_MS = 120_000L
         private const val LIGHT_FILTER_MID_ALPHA = 220
         private const val DARK_FILTER_MID_ALPHA = 205
     }
