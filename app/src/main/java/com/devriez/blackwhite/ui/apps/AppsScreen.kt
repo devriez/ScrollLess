@@ -72,7 +72,7 @@ fun AppsHeader(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Поиск приложений...") },
+            placeholder = { Text("Поиск...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 Surface(

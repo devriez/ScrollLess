@@ -579,7 +579,7 @@ fun BlackWhiteApp() {
                         if (filteredSelectedApps.isNotEmpty()) {
                             item {
                                 AppsGroupHeader(
-                                    title = "Выбранные приложения",
+                                    title = "Выбранные",
                                     description = null
                                 )
                             }
@@ -627,7 +627,7 @@ fun BlackWhiteApp() {
                         if (filteredOtherApps.isNotEmpty()) {
                             item(key = "header_other") {
                                 AppsGroupHeader(
-                                    title = "Остальные приложения",
+                                    title = "Остальные",
                                     description = null
                                 )
                             }
