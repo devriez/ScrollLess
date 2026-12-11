@@ -12,7 +12,7 @@ fun formatTime(hour: Int, minute: Int): String {
 }
 
 fun DaySchedule.shortRange(): String {
-    return "${formatTime(startHour, startMinute)}-${formatTime(endHour, endMinute)}"
+    return "${formatTime(startHour, startMinute)} – ${formatTime(endHour, endMinute)}"
 }
 
 fun Long.remainingLabel(nowMillis: Long, maxRemainingMillis: Long? = null): String {

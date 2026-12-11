@@ -2,6 +2,7 @@ package com.devriez.blackwhite.ui.schedule
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -144,6 +145,7 @@ private fun ScheduleGroupRow(
                 ScheduleTimePill(
                     timeText = formatTime(schedule.startHour, schedule.startMinute),
                     enabled = enabled,
+                    modifier = Modifier.weight(1f),
                     onClick = { if (enabled) activeTimePickerTarget = TimePickerTarget.Start }
                 )
                 Text(
@@ -156,6 +158,7 @@ private fun ScheduleGroupRow(
                 ScheduleTimePill(
                     timeText = formatTime(schedule.endHour, schedule.endMinute),
                     enabled = enabled,
+                    modifier = Modifier.weight(1f),
                     onClick = { if (enabled) activeTimePickerTarget = TimePickerTarget.End }
                 )
             }
@@ -197,21 +200,27 @@ private fun ScheduleGroupRow(
 private fun ScheduleTimePill(
     timeText: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(10.dp),
         color = if (enabled) Color.White else Color(0xFFF1F1EC),
-        border = BorderStroke(1.dp, if (enabled) Color(0xFFE0E0DA) else Color(0xFFE0E0DA))
+        border = BorderStroke(1.dp, Color(0xFFE0E0DA)),
+        modifier = modifier
     ) {
-        Text(
-            timeText,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = if (enabled) Color(0xFF222222) else Color(0xFF999999)
-        )
+        Box(
+            modifier = Modifier.padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                timeText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) Color(0xFF222222) else Color(0xFF999999)
+            )
+        }
     }
 }
