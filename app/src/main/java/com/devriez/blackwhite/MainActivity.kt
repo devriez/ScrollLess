@@ -113,7 +113,7 @@ private enum class AppScreen(val title: String) {
     Pause("Выключение"),
     Progress("Прогресс"),
     Apps("Приложения"),
-    Color("Цвет экрана"),
+    Color("Режим"),
     Schedule("Расписание"),
     Pro("ScrollLess Pro")
 }
@@ -595,7 +595,7 @@ fun BlackWhiteApp() {
                             }
                         }
                         if (filteredRecommendedApps.isNotEmpty()) {
-                            item {
+                            item(key = "header_recommended") {
                                 AppsGroupHeader(
                                     title = "Соцсети",
                                     description = null
@@ -623,7 +623,9 @@ fun BlackWhiteApp() {
                                     }
                                 )
                             }
-                            item {
+                        }
+                        if (filteredOtherApps.isNotEmpty()) {
+                            item(key = "header_other") {
                                 AppsGroupHeader(
                                     title = "Остальные приложения",
                                     description = null

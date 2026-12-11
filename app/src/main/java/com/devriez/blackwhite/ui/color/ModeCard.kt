@@ -84,16 +84,6 @@ fun ModeCard(
     }
 
     SectionCard {
-        Text(
-            text = if (settings.quickFilterStyle == QuickFilterStyle.Dark) {
-                "Темный режим"
-            } else {
-                "Светлый режим"
-            },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = settings.quickFilterStyle == QuickFilterStyle.Light,
