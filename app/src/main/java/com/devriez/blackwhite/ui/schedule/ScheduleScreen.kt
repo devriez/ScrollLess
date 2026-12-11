@@ -217,7 +217,7 @@ private fun ScheduleTimePill(
         ) {
             Text(
                 timeText,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = if (enabled) Color(0xFF222222) else Color(0xFF999999)
             )

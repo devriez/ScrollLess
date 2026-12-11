@@ -6,7 +6,7 @@ import com.devriez.blackwhite.QuickFilterStyle
 import java.time.LocalDate
 
 fun formatTime(hour: Int, minute: Int): String {
-    val h = hour.coerceIn(0, 23).toString().padStart(2, '0')
+    val h = hour.coerceIn(0, 23).toString()
     val m = minute.coerceIn(0, 59).toString().padStart(2, '0')
     return "$h:$m"
 }

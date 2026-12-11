@@ -82,7 +82,7 @@ fun WheelTimePickerDialog(
                         items = (0..23).toList(),
                         initialValue = initialHour,
                         onValueChange = { selectedHour = it },
-                        formatItem = { it.toString().padStart(2, '0') },
+                        formatItem = { it.toString() },
                         label = "ч",
                         modifier = Modifier.weight(1f)
                     )
@@ -96,7 +96,7 @@ fun WheelTimePickerDialog(
                         items = (0..59).toList(),
                         initialValue = initialMinute,
                         onValueChange = { selectedMinute = it },
-                        formatItem = { it.toString().padStart(2, '0') },
+                        formatItem = { it.toString() },
                         label = "мин",
                         modifier = Modifier.weight(1f)
                     )
