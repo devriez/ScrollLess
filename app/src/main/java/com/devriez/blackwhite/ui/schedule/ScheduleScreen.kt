@@ -1,14 +1,10 @@
 package com.devriez.blackwhite.ui.schedule
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.devriez.blackwhite.BlackWhiteSettings
 import com.devriez.blackwhite.DaySchedule
 import com.devriez.blackwhite.ui.components.SectionCard
@@ -58,35 +53,6 @@ fun ScheduleCard(
     val isEnabled = settings.isPro && settings.scheduleEnabled
 
     SectionCard {
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (isEnabled) Color(0xFFEAF4EE) else Color(0xFFF1F1EC)
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(14.dp)) {
-                Text(
-                    text = if (isEnabled) "Фильтр по расписанию" else "Фильтр 24/7",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isEnabled) Color(0xFF146C43) else Color(0xFF222222)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = if (isEnabled) {
-                        "Фильтр включается автоматически только в указанные ниже часы."
-                    } else {
-                        "Фильтр работает круглые сутки. Включите расписание, чтобы ограничить время защиты."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF555555)
-                )
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
         if (!settings.isPro) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -123,7 +89,27 @@ fun ScheduleCard(
             }
         }
 
-        if (isEnabled) {
+        if (!isEnabled) {
+            Spacer(Modifier.height(12.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    ScheduleTimePill(
+                        timeText = "Фильтр 24/7",
+                        onClick = {}
+                    )
+                }
+            }
+        } else {
             Spacer(Modifier.height(16.dp))
             ScheduleGroupRow(
                 label = "Будни",
@@ -132,7 +118,7 @@ fun ScheduleCard(
                     onScheduleForDaysChange(WeekdayScheduleDays, startHour, startMinute, endHour, endMinute)
                 }
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
             ScheduleGroupRow(
                 label = "Выходные",
                 schedule = weekendSchedule,
@@ -151,8 +137,6 @@ private fun ScheduleGroupRow(
     onScheduleChange: (Int, Int, Int, Int) -> Unit
 ) {
     var activeTimePickerTarget by remember { mutableStateOf<TimePickerTarget?>(null) }
-    val startMin = schedule.startHour * 60 + schedule.startMinute
-    val endMin = schedule.endHour * 60 + schedule.endMinute
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -190,11 +174,6 @@ private fun ScheduleGroupRow(
                 )
             }
         }
-
-        ScheduleTimelineBar(
-            startMin = startMin,
-            endMin = endMin
-        )
     }
 
     when (activeTimePickerTarget) {
@@ -244,69 +223,5 @@ private fun ScheduleTimePill(
             fontWeight = FontWeight.Bold,
             color = Color(0xFF222222)
         )
-    }
-}
-
-@Composable
-private fun ScheduleTimelineBar(
-    startMin: Int,
-    endMin: Int
-) {
-    Column(modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .background(Color(0xFFE0E0DA), RoundedCornerShape(4.dp))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val barWidth = size.width
-                val barHeight = size.height
-                val cornerRadius = androidx.compose.ui.geometry.CornerRadius(barHeight / 2f, barHeight / 2f)
-                val activeColor = Color(0xFF3A6652)
-
-                if (startMin <= endMin) {
-                    val startX = (startMin / 1440f) * barWidth
-                    val widthX = ((endMin - startMin) / 1440f) * barWidth
-                    if (widthX > 0f) {
-                        drawRoundRect(
-                            color = activeColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(startX, 0f),
-                            size = androidx.compose.ui.geometry.Size(widthX, barHeight),
-                            cornerRadius = cornerRadius
-                        )
-                    }
-                } else {
-                    val width1 = (endMin / 1440f) * barWidth
-                    val start2 = (startMin / 1440f) * barWidth
-                    val width2 = barWidth - start2
-                    if (width1 > 0f) {
-                        drawRoundRect(
-                            color = activeColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, 0f),
-                            size = androidx.compose.ui.geometry.Size(width1, barHeight),
-                            cornerRadius = cornerRadius
-                        )
-                    }
-                    if (width2 > 0f) {
-                        drawRoundRect(
-                            color = activeColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(start2, 0f),
-                            size = androidx.compose.ui.geometry.Size(width2, barHeight),
-                            cornerRadius = cornerRadius
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("00:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-            Text("12:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-            Text("24:00", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp, color = Color(0xFF888888))
-        }
     }
 }
