@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.DailyBreakStats
 import com.devriez.blackwhite.data.model.SystemUsageSnapshot
 import com.devriez.blackwhite.ui.components.SectionCard
 import com.devriez.blackwhite.util.averageUsageOnDays
@@ -49,12 +51,12 @@ import java.util.concurrent.TimeUnit
 @Composable
 fun UsageCard(
     settings: BlackWhiteSettings,
-    breakHistory: Map<Long, DailyBreakStats>,
     appLabels: Map<String, String>,
     systemUsage: SystemUsageSnapshot,
     usageStatsGranted: Boolean,
     firstLaunchPreview: Boolean,
     detailed: Boolean,
+    nowMillis: Long,
     candidateNotice: String,
     onOpenDetails: () -> Unit,
     onOpenPro: () -> Unit,
@@ -150,11 +152,63 @@ fun UsageCard(
         "Подключи историю Android, чтобы увидеть прогресс."
     }
 
-    SectionCard {
-        if (!detailed) {
-            Text("Результат за день", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
+    val hasComparison = usageStatsGranted && selectedBaselineDaily > 0L && progressDays.isNotEmpty()
+    if (!detailed) {
+        val compare = hasComparison && displayedBaselineDaily > 0L
+        val headline = when {
+            settings.selectedPackages.isEmpty() -> "Выбери приложения"
+            !usageStatsGranted -> "Подключи историю"
+            !compare -> selectedToday.formatDuration()
+            averageDelta > 0 -> "−${averageSaved.formatDuration()} в день"
+            averageDelta < 0 -> "+${(-averageDelta).formatDuration()} в день"
+            else -> "Без изменений"
         }
+        val caption = when {
+            settings.selectedPackages.isEmpty() -> "Настройки → Отслеживаемые приложения"
+            !usageStatsGranted -> "Посмотри, как изменилось время в приложениях"
+            compare -> "В среднем в выбранных приложениях"
+            else -> "Сегодня в выбранных приложениях"
+        }
+        Card(
+            onClick = if (usageStatsGranted || settings.selectedPackages.isEmpty()) onOpenDetails else onOpenUsageAccess,
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFE6EBDD)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Твой прогресс", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                }
+                Text(
+                    headline,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF304626)
+                )
+                Text(caption, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF485642))
+                if (compare) {
+                    Spacer(Modifier.height(6.dp))
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFFC1CBB7))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Было ${displayedBaselineDaily.formatDuration()}", Modifier.weight(1f))
+                        Text("→", Modifier.padding(horizontal = 8.dp))
+                        Text("Сейчас ${displayedAfterDaily.formatDuration()}", Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    val timeline: @Composable () -> Unit = {
+        TodayTimelineCard(selectedToday, systemUsage.todayIntervals, settings, appLabels, nowMillis)
+        WeeklyUsageChart(chartDailyUsage, settings.selectedPackages, nowMillis)
+    }
+
+    SectionCard {
         if (!usageStatsGranted) {
             Text(
                 summaryText,
@@ -173,7 +227,7 @@ fun UsageCard(
                 Text("Подключить историю")
             }
         } else {
-            if (settings.selectedPackages.isEmpty() || selectedBaselineDaily <= 0L || selectedAfterDaily <= 0L) {
+            if (!hasComparison || displayedBaselineDaily <= 0L) {
                 Text(
                     summaryText,
                     style = MaterialTheme.typography.bodyMedium,
@@ -181,16 +235,11 @@ fun UsageCard(
                 )
             } else {
                 UsageDashboard(
-                    settings = settings,
-                    breakHistory = breakHistory,
-                    todayUsage = todayUsage,
-                    systemUsage = systemUsage,
-                    appLabels = appLabels,
                     baselineAverageDaily = displayedBaselineDaily,
                     selectedAfterDaily = displayedAfterDaily,
                     averageDelta = averageDelta,
                     baselineMeasuredDays = baselineMeasuredDays,
-                    showTrend = detailed,
+                    timeline = timeline,
                     trackedAppsContent = {
                         ProgressTable(
                             settings = settings,
@@ -204,15 +253,11 @@ fun UsageCard(
                     }
                 )
             }
-            if (!detailed) {
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = onOpenDetails, modifier = Modifier.fillMaxWidth()) {
-                    Text("Подробнее")
-                }
-                return@SectionCard
-            }
-            if (settings.selectedPackages.isNotEmpty() && (selectedBaselineDaily <= 0L || selectedAfterDaily <= 0L)) {
-                Spacer(Modifier.height(26.dp))
+            if (settings.selectedPackages.isNotEmpty() && (!hasComparison || displayedBaselineDaily <= 0L)) {
+                Spacer(Modifier.height(16.dp))
+                timeline()
+                Spacer(Modifier.height(20.dp))
+                Text("По приложениям", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 ProgressTable(
                     settings = settings,
                     appLabels = appLabels,

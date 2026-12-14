@@ -16,10 +16,8 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,12 +38,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import com.devriez.blackwhite.ui.components.HeroButtonContent
+import com.devriez.blackwhite.ui.progress.TodayTimelineCard
+import com.devriez.blackwhite.data.model.AppUsageInterval
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -81,7 +82,6 @@ import com.devriez.blackwhite.ui.progress.UsageCard
 import com.devriez.blackwhite.ui.schedule.ScheduleCard
 import com.devriez.blackwhite.ui.theme.BlackWhiteTheme
 import com.devriez.blackwhite.util.alphabeticalExcept
-import com.devriez.blackwhite.util.buildTestBreakHistory
 import com.devriez.blackwhite.util.buildTestUsageSnapshot
 import com.devriez.blackwhite.util.hasUsageStatsPermission
 import com.devriez.blackwhite.util.isAccessibilityServiceEnabled
@@ -141,9 +141,6 @@ fun BlackWhiteApp() {
     val appLabels = remember(apps) { apps.associate { it.packageName to it.label } }
     val effectiveSettings = remember(settings) {
         if (settings.testStatsEnabled) settings.withTestStatsSelection() else settings
-    }
-    val effectiveBreakHistory = remember(settings.testStatsEnabled, settings.breakHistory) {
-        if (settings.testStatsEnabled) buildTestBreakHistory() else settings.breakHistory
     }
     val selectedApps = remember(apps, settings.selectedPackages) {
         apps.filter { it.packageName in settings.selectedPackages }
@@ -226,6 +223,7 @@ fun BlackWhiteApp() {
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF7F7F2)),
                 title = {
                     val title = if (currentScreen == AppScreen.Apps) {
                         if (settings.isPro) {
@@ -298,7 +296,7 @@ fun BlackWhiteApp() {
                                 accessibilityEnabled = permissionSnapshot.accessibilityEnabled,
                                 allowedAppLabel = appLabels[settings.allowedPackageName] ?: settings.allowedPackageName,
                                 notice = heroNotice,
-                                onEnable = {
+                                onResume = {
                                     if (settings.selectedPackages.isEmpty()) {
                                         heroNotice = "Сначала выбери хотя бы одно приложение в настройках."
                                     } else {
@@ -355,7 +353,6 @@ fun BlackWhiteApp() {
                             }
                             UsageCard(
                                 settings = effectiveSettings,
-                                breakHistory = effectiveBreakHistory,
                                 appLabels = appLabels,
                                 systemUsage = if (settings.testStatsEnabled) {
                                     buildTestUsageSnapshot()
@@ -375,6 +372,7 @@ fun BlackWhiteApp() {
                                 usageStatsGranted = previewUsageStatsGranted,
                                 firstLaunchPreview = settings.firstLaunchPreview,
                                 detailed = false,
+                                nowMillis = nowMillis,
                                 candidateNotice = candidateNotice,
                                 onOpenDetails = { currentScreen = AppScreen.Progress },
                                 onOpenPro = { currentScreen = AppScreen.Pro },
@@ -390,25 +388,6 @@ fun BlackWhiteApp() {
                                     firstLaunchHistoryRequested = true
                                     context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
                                 }
-                            )
-                        }
-
-                        item(key = "home_developer_pro_card") {
-                            Spacer(Modifier.height(282.dp))
-                            DeveloperProCard(
-                                settings = settings,
-                                onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
-                                onTestStatsChange = { enabled -> scope.launch { store.setTestStatsEnabled(enabled) } },
-                                onFirstLaunchPreviewChange = { enabled ->
-                                    heroNotice = ""
-                                    candidateNotice = ""
-                                    firstLaunchHistoryRequested = false
-                                    scope.launch {
-                                        store.setFirstLaunchPreview(enabled)
-                                        if (enabled) listState.animateScrollToItem(0)
-                                    }
-                                },
-                                onResetPauses = { scope.launch { store.resetBreakCounters() } }
                             )
                         }
                     }
@@ -450,6 +429,23 @@ fun BlackWhiteApp() {
                                 onClick = { currentScreen = AppScreen.Color }
                             )
                         }
+                        item(key = "settings_developer_pro_card") {
+                            DeveloperProCard(
+                                settings = settings,
+                                onProChange = { enabled -> scope.launch { store.setPro(enabled) } },
+                                onTestStatsChange = { enabled -> scope.launch { store.setTestStatsEnabled(enabled) } },
+                                onFirstLaunchPreviewChange = { enabled ->
+                                    heroNotice = ""
+                                    candidateNotice = ""
+                                    firstLaunchHistoryRequested = false
+                                    scope.launch {
+                                        store.setFirstLaunchPreview(enabled)
+                                        if (enabled) currentScreen = AppScreen.Home
+                                    }
+                                },
+                                onResetPauses = { scope.launch { store.resetBreakCounters() } }
+                            )
+                        }
                     }
 
                     AppScreen.Progress -> {
@@ -463,7 +459,6 @@ fun BlackWhiteApp() {
                             }
                             UsageCard(
                                 settings = effectiveSettings,
-                                breakHistory = effectiveBreakHistory,
                                 appLabels = appLabels,
                                 systemUsage = if (settings.testStatsEnabled) {
                                     buildTestUsageSnapshot()
@@ -483,6 +478,7 @@ fun BlackWhiteApp() {
                                 usageStatsGranted = previewUsageStatsGranted,
                                 firstLaunchPreview = settings.firstLaunchPreview,
                                 detailed = true,
+                                nowMillis = nowMillis,
                                 candidateNotice = candidateNotice,
                                 onOpenDetails = {},
                                 onOpenPro = { currentScreen = AppScreen.Pro },
@@ -692,6 +688,8 @@ fun BlackWhiteApp() {
         }
     }
 }
+
+
 
 
 

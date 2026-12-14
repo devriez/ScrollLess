@@ -2,6 +2,7 @@ package com.devriez.blackwhite
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -472,6 +473,7 @@ class SettingsStore(private val context: Context) {
             val count = if (pauseCountDate == today) prefs[Keys.pauseCount] ?: 0 else 0
             if (count >= maxDailyCount) return@edit
             val pauseTime = if (pauseCountDate == today) prefs[Keys.pauseTimeToday] ?: 0L else 0L
+            closePauseInterval(prefs, prefs[Keys.pausedUntil] ?: 0L, now, isLongPause = false)
             prefs[Keys.pausedUntil] = now + pauseMillis
             prefs[Keys.pauseCountDate] = today
             prefs[Keys.pauseCount] = count + 1
@@ -487,7 +489,10 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun clearPause() {
-        context.dataStore.edit { it[Keys.pausedUntil] = 0L }
+        context.dataStore.edit { prefs ->
+            closePauseInterval(prefs, prefs[Keys.pausedUntil] ?: 0L, System.currentTimeMillis(), isLongPause = false)
+            prefs[Keys.pausedUntil] = 0L
+        }
     }
 
     suspend fun allowOneApp(packageName: String, minutes: Long = BlackWhiteSettings.ONE_APP_ALLOW_MINUTES) {
@@ -499,6 +504,7 @@ class SettingsStore(private val context: Context) {
             val allowedDate = prefs[Keys.allowedAppDate] ?: 0L
             val count = if (allowedDate == today) prefs[Keys.allowedAppCount] ?: 0 else 0
             if (count >= BlackWhiteSettings.DAILY_ALLOWED_APP_LIMIT) return@edit
+            closePauseInterval(prefs, prefs[Keys.allowedUntil] ?: 0L, now, isLongPause = true)
             prefs[Keys.allowedPackage] = packageName
             prefs[Keys.allowedUntil] = now + allowMillis
             prefs[Keys.allowedAppDate] = today
@@ -514,10 +520,28 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun clearAllowedApp() {
-        context.dataStore.edit {
-            it[Keys.allowedPackage] = ""
-            it[Keys.allowedUntil] = 0L
+        context.dataStore.edit { prefs ->
+            closePauseInterval(prefs, prefs[Keys.allowedUntil] ?: 0L, System.currentTimeMillis(), isLongPause = true)
+            prefs[Keys.allowedPackage] = ""
+            prefs[Keys.allowedUntil] = 0L
         }
+    }
+
+    private fun closePauseInterval(
+        prefs: MutablePreferences,
+        scheduledEnd: Long,
+        now: Long,
+        isLongPause: Boolean
+    ) {
+        if (scheduledEnd <= now) return
+        val today = LocalDate.now().toEpochDay()
+        val intervals = decodePauseIntervals(prefs[Keys.todayPauseIntervals].orEmpty(), today)
+        val index = intervals.indexOfLast { it.isLongPause == isLongPause && it.endMillis == scheduledEnd }
+        if (index < 0) return
+        val updated = intervals.toMutableList()
+        val interval = updated[index]
+        updated[index] = interval.copy(endMillis = now.coerceAtLeast(interval.startMillis))
+        prefs[Keys.todayPauseIntervals] = encodePauseIntervals(updated)
     }
 
     suspend fun resetBreakCounters() {

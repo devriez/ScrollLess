@@ -41,6 +41,7 @@ fun TodayTimelineCard(
     totalTodayDuration: Long,
     intervals: List<AppUsageInterval>,
     settings: BlackWhiteSettings,
+    appLabels: Map<String, String> = emptyMap(),
     nowMillis: Long
 ) {
     val pauseIntervals = settings.todayPauseIntervals
@@ -136,16 +137,11 @@ fun TodayTimelineCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    "Активность в приложениях за сегодня",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
+            Text(
+                "Активность в приложениях за сегодня",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -245,7 +241,7 @@ fun TodayTimelineCard(
                     filteredIntervals.forEach { interval ->
                         val startX = ((interval.startMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
                         val endX = ((interval.endMillis - startRangeMillis).toFloat() / totalRangeMillis) * width
-                        val barWidth = maxOf(endX - startX, 1.dp.toPx())
+                        val barWidth = maxOf(((interval.endMillis - interval.startMillis).toFloat() / totalRangeMillis) * width, 1.dp.toPx())
 
                         if (startX < width && endX > 0f) {
                             drawRoundRect(
@@ -305,6 +301,42 @@ fun TodayTimelineCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(modifier = Modifier.size(10.dp).background(Color(0xFF8E24AA), RoundedCornerShape(2.dp)))
                     Text("Пауза 60м", style = MaterialTheme.typography.bodySmall, fontSize = 11.sp, color = Color(0xFF555555))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WeeklyUsageChart(
+    daily: Map<Long, Map<String, Long>>,
+    packages: Set<String>,
+    nowMillis: Long
+) {
+    val today = Instant.ofEpochMilli(nowMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+    val days = (6L downTo 0L).map(today::minusDays)
+    val totals = days.map { date -> daily[date.toEpochDay()]?.let { usage -> packages.sumOf { usage[it] ?: 0L } } }
+    val maximum = totals.filterNotNull().maxOrNull()?.coerceAtLeast(1L) ?: return
+    val names = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("За неделю", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            days.zip(totals).forEach { (date, duration) ->
+                val label = names[date.dayOfWeek.value - 1]
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.BottomCenter) {
+                        if (duration != null) {
+                            Box(
+                                Modifier.fillMaxWidth().height((64f * duration / maximum).coerceAtLeast(2f).dp)
+                                    .background(Color(0xFF3A6652), RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                            )
+                        }
+                    }
+                    Text(label, style = MaterialTheme.typography.bodySmall, fontSize = 10.sp)
+                    Text(duration?.formatDuration() ?: "—", style = MaterialTheme.typography.bodySmall, fontSize = 10.sp)
                 }
             }
         }

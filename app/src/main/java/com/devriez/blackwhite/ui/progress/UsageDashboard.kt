@@ -2,6 +2,8 @@ package com.devriez.blackwhite.ui.progress
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,55 +23,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.DailyBreakStats
-import com.devriez.blackwhite.data.model.SystemUsageSnapshot
 import com.devriez.blackwhite.util.formatDuration
 
 @Composable
 fun UsageDashboard(
-    settings: BlackWhiteSettings,
-    breakHistory: Map<Long, DailyBreakStats>,
-    todayUsage: Map<String, Long>,
-    systemUsage: SystemUsageSnapshot,
-    appLabels: Map<String, String>,
     baselineAverageDaily: Long,
     selectedAfterDaily: Long,
     averageDelta: Long,
     baselineMeasuredDays: Int,
-    showTrend: Boolean,
+    timeline: @Composable () -> Unit,
     trackedAppsContent: @Composable () -> Unit
 ) {
-    if (settings.selectedPackages.isEmpty()) return
-    if (baselineAverageDaily <= 0L) return
-
-    val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
-    val averageSaved = averageDelta.coerceAtLeast(0L)
-
-    if (!showTrend) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                "Было: ${baselineAverageDaily.formatDuration()}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF666666)
-            )
-            Text(
-                "Сейчас: ${selectedAfterDaily.formatDuration()}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF146C43)
-            )
-        }
-        return
-    }
-
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
         averageDelta < 0L -> "На ${(-averageDelta).formatDuration()} в день больше"
@@ -82,9 +50,12 @@ fun UsageDashboard(
     }
     Text(
         savedTitle,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
+            .background(Color(0xFFE6EBDD), RoundedCornerShape(12.dp))
+            .padding(vertical = 12.dp, horizontal = 8.dp),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.SemiBold,
+        fontFamily = FontFamily.Serif,
         color = progressColor,
         textAlign = TextAlign.Center
     )
@@ -110,18 +81,11 @@ fun UsageDashboard(
         )
     }
 
-    if (!showTrend) return
-
     Spacer(Modifier.height(16.dp))
+    timeline()
+    Spacer(Modifier.height(20.dp))
+    Text("По приложениям", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     trackedAppsContent()
-
-    Spacer(Modifier.height(24.dp))
-    TodayTimelineCard(
-        totalTodayDuration = selectedToday,
-        intervals = systemUsage.todayIntervals,
-        settings = settings,
-        nowMillis = System.currentTimeMillis()
-    )
 }
 
 @Composable

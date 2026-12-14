@@ -48,7 +48,7 @@ fun SectionCard(
 fun SegmentedIndicator(
     totalSegments: Int,
     availableSegments: Int,
-    activeColor: Color = Color(0xFF555555),
+    activeColor: Color = Color(0xFF758A64),
     inactiveColor: Color = Color(0xFFE0E0DA)
 ) {
     Row(
@@ -60,8 +60,8 @@ fun SegmentedIndicator(
             val isFilled = index < availableSegments
             Box(
                 modifier = Modifier
-                    .width(10.dp)
-                    .height(3.dp)
+                    .width(14.dp)
+                    .height(4.dp)
                     .background(
                         color = if (isFilled) activeColor else inactiveColor,
                         shape = RoundedCornerShape(2.dp)
