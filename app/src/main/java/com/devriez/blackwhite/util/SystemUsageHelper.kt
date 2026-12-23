@@ -428,64 +428,26 @@ fun bestBaselineDailyUsage(
     return if (liveMeasuredDays > storedMeasuredDays) liveDailyUsage else storedDailyUsage
 }
 
-fun baselineForWeekday(
-    selectedPackages: Set<String>,
-    baselineDailyUsage: Map<Long, Map<String, Long>>,
-    targetEpochDay: Long
-): Long {
-    val targetDayOfWeek = LocalDate.ofEpochDay(targetEpochDay).dayOfWeek
-    val matchingDays = baselineDailyUsage
-        .filterKeys { LocalDate.ofEpochDay(it).dayOfWeek == targetDayOfWeek }
-        .values
-        .map { dayUsage -> selectedPackages.sumOf { dayUsage[it] ?: 0L } }
-        .filter { it > 0L }
-    return if (matchingDays.isNotEmpty()) matchingDays.sum() / matchingDays.size else 0L
+data class CompletedUsage(val days: Int, val totals: Map<String, Long>) {
+    fun average(packageName: String): Long = (totals[packageName] ?: 0L) / days.coerceAtLeast(1)
 }
 
-data class UsageBar(
-    val label: String,
-    val duration: Long,
-    val baselineDuration: Long
-)
-
-fun buildCompletedProgressDays(
-    selectedPackages: Set<String>,
-    baselineDailyUsage: Map<Long, Map<String, Long>>,
-    dailyUsage: Map<Long, Map<String, Long>>,
-    appInstallEpochDay: Long
-): List<UsageBar> {
-    if (selectedPackages.isEmpty()) return emptyList()
-    val todayEpochDay = LocalDate.now().toEpochDay()
-    val firstScrollLessDay = (appInstallEpochDay + 1L).coerceAtMost(todayEpochDay)
-    val firstChartDay = maxOf(firstScrollLessDay, todayEpochDay - 6L)
-    return (firstChartDay until todayEpochDay).map { day ->
-        val duration = selectedPackages.sumOf { dailyUsage[day]?.get(it) ?: 0L }
-        UsageBar(
-            label = day.shortDayLabel(),
-            duration = duration,
-            baselineDuration = baselineForWeekday(
-                selectedPackages = selectedPackages,
-                baselineDailyUsage = baselineDailyUsage,
-                targetEpochDay = day
-            )
-        )
-    }
-}
-
-fun averageScrollLessUsage(
+fun completedUsage(
     selectedPackages: Set<String>,
     dailyUsage: Map<Long, Map<String, Long>>,
-    appInstallEpochDay: Long
-): Long {
-    if (selectedPackages.isEmpty()) return 0L
-    val todayEpochDay = LocalDate.now().toEpochDay()
-    val firstScrollLessDay = (appInstallEpochDay + 1L).coerceAtMost(todayEpochDay)
-    val firstChartDay = maxOf(firstScrollLessDay, todayEpochDay - 6L)
-    if (firstChartDay >= todayEpochDay) return 0L
-    val dailyTotals = (firstChartDay until todayEpochDay).map { day ->
-        selectedPackages.sumOf { dailyUsage[day]?.get(it) ?: 0L }
+    installDay: Long,
+    today: Long,
+    archivedDays: Int,
+    archivedUsage: Map<String, Long>
+): CompletedUsage {
+    // Missing days are unknown. A measured day without a selected app counts as zero.
+    val completed = dailyUsage.filter { (day, apps) ->
+        day > installDay && day < today && apps.isNotEmpty()
     }
-    return dailyTotals.sum() / dailyTotals.size
+    val totals = selectedPackages.associateWith { pkg ->
+        (archivedUsage[pkg] ?: 0L) + completed.values.sumOf { it[pkg] ?: 0L }
+    }
+    return CompletedUsage(completed.size + archivedDays, totals)
 }
 
 fun BlackWhiteSettings.withTestStatsSelection(): BlackWhiteSettings {

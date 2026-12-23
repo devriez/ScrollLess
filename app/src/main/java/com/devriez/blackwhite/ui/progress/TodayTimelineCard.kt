@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -128,7 +129,7 @@ fun TodayTimelineCard(
     val avgMillis = if (sessionCount > 0) totalMillis / sessionCount else 0L
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
@@ -318,8 +319,9 @@ fun WeeklyUsageChart(
     val totals = days.map { date -> daily[date.toEpochDay()]?.let { usage -> packages.sumOf { usage[it] ?: 0L } } }
     val maximum = totals.filterNotNull().maxOrNull()?.coerceAtLeast(1L) ?: return
     val names = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    ProgressSection {
         Text("За неделю", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             days.zip(totals).forEach { (date, duration) ->
                 val label = names[date.dayOfWeek.value - 1]

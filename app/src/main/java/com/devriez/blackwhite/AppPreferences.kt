@@ -1,6 +1,8 @@
 package com.devriez.blackwhite
 
 import android.content.Context
+import com.devriez.blackwhite.util.appInstallEpochDay
+import com.devriez.blackwhite.util.withDailyFallback
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
@@ -57,6 +59,7 @@ data class BlackWhiteSettings(
     val appDisabledDateEpochDay: Long = 0L,
     val scheduleOverrideDateEpochDay: Long = 0L,
     val quickOverlayAlpha: Int = DEFAULT_QUICK_OVERLAY_ALPHA,
+    val fadeSeconds: Int = DEFAULT_FADE_SECONDS,
     val quickFilterStyle: QuickFilterStyle = QuickFilterStyle.Dark,
     val pausedUntilMillis: Long = 0L,
     val pauseCountDateEpochDay: Long = 0L,
@@ -79,6 +82,8 @@ data class BlackWhiteSettings(
     val baselineUsage: Map<String, Long> = emptyMap(),
     val baselineDailyUsage: Map<Long, Map<String, Long>> = emptyMap(),
     val baselineVersion: Int = CURRENT_BASELINE_VERSION,
+    val archivedUsage: Map<String, Long> = emptyMap(),
+    val archivedDays: Int = 0,
     val usageHistory: Map<Long, Map<String, Long>> = emptyMap(),
     val protectionDateEpochDay: Long = LocalDate.now().toEpochDay(),
     val protectionTodayMillis: Long = 0L,
@@ -163,6 +168,7 @@ class SettingsStore(private val context: Context) {
         val appDisabledDate = longPreferencesKey("app_disabled_date")
         val scheduleOverrideDate = longPreferencesKey("schedule_override_date")
         val quickOverlayAlpha = intPreferencesKey("quick_overlay_alpha")
+        val fadeSeconds = intPreferencesKey("fade_seconds")
         val quickFilterStyle = stringPreferencesKey("quick_filter_style")
         val pausedUntil = longPreferencesKey("paused_until")
         val pauseCountDate = longPreferencesKey("pause_count_date")
@@ -185,6 +191,8 @@ class SettingsStore(private val context: Context) {
         val baselineUsage = stringPreferencesKey("baseline_usage")
         val baselineDailyUsage = stringPreferencesKey("baseline_daily_usage")
         val baselineVersion = intPreferencesKey("baseline_version")
+        val archivedUsage = stringPreferencesKey("archived_usage")
+        val archivedDays = intPreferencesKey("archived_days")
         val usageHistory = stringPreferencesKey("usage_history")
         val protectionDate = longPreferencesKey("protection_date")
         val protectionToday = longPreferencesKey("protection_today")
@@ -220,6 +228,7 @@ class SettingsStore(private val context: Context) {
                     BlackWhiteSettings.MIN_QUICK_OVERLAY_ALPHA,
                     BlackWhiteSettings.MAX_QUICK_OVERLAY_ALPHA
                 ),
+            fadeSeconds = (prefs[Keys.fadeSeconds] ?: DEFAULT_FADE_SECONDS).coerceIn(1, MAX_FADE_SECONDS),
             quickFilterStyle = prefs[Keys.quickFilterStyle].toQuickFilterStyle(),
             pausedUntilMillis = prefs[Keys.pausedUntil] ?: 0L,
             pauseCountDateEpochDay = pauseCountDate,
@@ -242,6 +251,8 @@ class SettingsStore(private val context: Context) {
             baselineUsage = decodeUsageMap(prefs[Keys.baselineUsage].orEmpty()),
             baselineDailyUsage = decodeDailyUsageMap(prefs[Keys.baselineDailyUsage].orEmpty()),
             baselineVersion = prefs[Keys.baselineVersion] ?: 0,
+            archivedUsage = decodeUsageMap(prefs[Keys.archivedUsage].orEmpty()),
+            archivedDays = prefs[Keys.archivedDays] ?: 0,
             usageHistory = decodeDailyUsageMap(prefs[Keys.usageHistory].orEmpty()),
             protectionDateEpochDay = protectionDate,
             protectionTodayMillis = if (protectionDate == today) prefs[Keys.protectionToday] ?: 0L else 0L,
@@ -296,6 +307,7 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.appDisabledDate] = 0L
                 prefs[Keys.scheduleOverrideDate] = 0L
                 prefs[Keys.quickOverlayAlpha] = BlackWhiteSettings.DEFAULT_QUICK_OVERLAY_ALPHA
+                prefs.remove(Keys.fadeSeconds)
                 prefs[Keys.quickFilterStyle] = QuickFilterStyle.Dark.name
                 prefs[Keys.pausedUntil] = 0L
                 prefs[Keys.pauseCountDate] = today
@@ -317,6 +329,8 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.baselineUsage] = ""
                 prefs[Keys.baselineDailyUsage] = ""
                 prefs[Keys.baselineVersion] = 0
+                prefs.remove(Keys.archivedUsage)
+                prefs.remove(Keys.archivedDays)
                 prefs[Keys.usageHistory] = ""
                 prefs[Keys.protectionDate] = today
                 prefs[Keys.protectionToday] = 0L
@@ -376,6 +390,10 @@ class SettingsStore(private val context: Context) {
             BlackWhiteSettings.MAX_QUICK_OVERLAY_ALPHA
         )
         context.dataStore.edit { it[Keys.quickOverlayAlpha] = safeAlpha }
+    }
+
+    suspend fun setFadeSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.fadeSeconds] = seconds.coerceIn(1, MAX_FADE_SECONDS) }
     }
 
     suspend fun setQuickFilterStyle(style: QuickFilterStyle) {
@@ -584,25 +602,31 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[Keys.debugStatus] = status.take(800) }
     }
 
+    suspend fun saveCompletedUsage(daily: Map<Long, Map<String, Long>>, installDay: Long) {
+        val today = LocalDate.now().toEpochDay()
+        // The oldest day of Android's rolling seven-day query is incomplete.
+        val complete = daily.filterKeys { it > installDay && it in (today - 6) until today }
+        if (complete.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val history = decodeDailyUsageMap(prefs[Keys.usageHistory].orEmpty())
+            prefs[Keys.usageHistory] = encodeDailyUsageMap(complete.withDailyFallback(history))
+        }
+    }
+
     suspend fun addUsage(packageName: String, durationMillis: Long) {
         if (durationMillis < MIN_USAGE_SAMPLE_MS) return
         val today = LocalDate.now().toEpochDay()
         context.dataStore.edit { prefs ->
             val storedDate = prefs[Keys.usageDate] ?: today
             val todayUsage = decodeUsageMap(prefs[Keys.usageToday].orEmpty()).toMutableMap()
-            val yesterdayUsage = decodeUsageMap(prefs[Keys.usageYesterday].orEmpty())
             val history = decodeDailyUsageMap(prefs[Keys.usageHistory].orEmpty()).toMutableMap()
-            if (yesterdayUsage.isNotEmpty()) {
-                history.putIfAbsent(today - 1L, yesterdayUsage)
-            }
-
             if (storedDate != today) {
                 if (todayUsage.isNotEmpty()) {
                     history[storedDate] = todayUsage.toMap()
                 }
                 val newTodayUsage = mapOf(packageName to durationMillis)
                 prefs[Keys.usageDate] = today
-                prefs[Keys.usageYesterday] = encodeUsageMap(todayUsage)
+                prefs[Keys.usageYesterday] = encodeUsageMap(history[today - 1].orEmpty())
                 prefs[Keys.usageToday] = encodeUsageMap(newTodayUsage)
                 history[today] = newTodayUsage
             } else {
@@ -610,6 +634,18 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.usageDate] = today
                 prefs[Keys.usageToday] = encodeUsageMap(todayUsage)
                 history[today] = todayUsage.toMap()
+            }
+            // Keep only per-app totals once a day leaves the 30-day history.
+            val expired = history.filterKeys { it < today - 30L }
+            if (expired.isNotEmpty()) {
+                val installDay = context.appInstallEpochDay()
+                val totals = decodeUsageMap(prefs[Keys.archivedUsage].orEmpty()).toMutableMap()
+                val completed = expired.filterKeys { it > installDay }
+                completed.values.forEach { apps ->
+                    apps.forEach { (pkg, time) -> totals[pkg] = (totals[pkg] ?: 0L) + time }
+                }
+                prefs[Keys.archivedUsage] = encodeUsageMap(totals)
+                prefs[Keys.archivedDays] = (prefs[Keys.archivedDays] ?: 0) + completed.size
             }
             prefs[Keys.usageHistory] = encodeDailyUsageMap(history.filterKeys { it >= today - 30L })
         }

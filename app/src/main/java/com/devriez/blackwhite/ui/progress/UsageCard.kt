@@ -33,11 +33,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.devriez.blackwhite.BlackWhiteSettings
 import com.devriez.blackwhite.data.model.SystemUsageSnapshot
-import com.devriez.blackwhite.ui.components.SectionCard
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.devriez.blackwhite.util.averageUsageOnDays
 import com.devriez.blackwhite.util.averageUsageOnMeasuredDays
 import com.devriez.blackwhite.util.bestBaselineDailyUsage
-import com.devriez.blackwhite.util.buildCompletedProgressDays
+import com.devriez.blackwhite.util.completedUsage
 import com.devriez.blackwhite.util.formatDuration
 import com.devriez.blackwhite.util.isSystemAppPackage
 import com.devriez.blackwhite.util.maxMergedWith
@@ -45,6 +45,7 @@ import com.devriez.blackwhite.util.measuredUsageEpochDays
 import com.devriez.blackwhite.util.toDisplayedMinuteMillis
 import com.devriez.blackwhite.util.totalUsageByPackage
 import com.devriez.blackwhite.util.withDailyFallback
+import kotlin.math.abs
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -65,7 +66,6 @@ fun UsageCard(
 ) {
     val todayUsage = settings.usageToday.maxMergedWith(systemUsage.today)
     val selectedToday = settings.selectedPackages.sumOf { todayUsage[it] ?: 0L }
-    val selectedYesterday = settings.selectedPackages.sumOf { settings.usageYesterday[it] ?: 0L }
     val baselineDailyUsage = bestBaselineDailyUsage(
         selectedPackages = settings.selectedPackages,
         storedDailyUsage = settings.baselineDailyUsage,
@@ -76,13 +76,18 @@ fun UsageCard(
         settings.baselineUsage.isNotEmpty() -> settings.baselineUsage
         else -> systemUsage.beforeInstallUsage
     }
-    val chartDailyUsage = systemUsage.last7DaysDaily.withDailyFallback(settings.usageHistory)
-    val progressDays = buildCompletedProgressDays(
-        selectedPackages = settings.selectedPackages,
-        baselineDailyUsage = baselineDailyUsage,
-        dailyUsage = chartDailyUsage,
-        appInstallEpochDay = systemUsage.appInstallEpochDay
+    val today = LocalDate.now().toEpochDay()
+    val installDay = systemUsage.appInstallEpochDay
+    val history = if (settings.testStatsEnabled) emptyMap() else settings.usageHistory
+    val chartDailyUsage = systemUsage.last7DaysDaily.filterKeys { it >= today - 6 }
+        .withDailyFallback(history)
+    val completed = completedUsage(
+        settings.selectedPackages, chartDailyUsage, installDay, today,
+        archivedDays = if (settings.testStatsEnabled) 0 else settings.archivedDays,
+        archivedUsage = if (settings.testStatsEnabled) emptyMap() else settings.archivedUsage
     )
+    val measuredDays = completed.days
+    val totalUsage = completed.totals.values.sum()
     val baselineMeasuredEpochDays = measuredUsageEpochDays(settings.selectedPackages, baselineDailyUsage)
     val selectedBaselineDaily = averageUsageOnDays(
         selectedPackages = settings.selectedPackages,
@@ -90,16 +95,12 @@ fun UsageCard(
         totalUsage = baselineUsage,
         days = baselineMeasuredEpochDays
     )
-    val selectedAfterDaily = if (progressDays.isNotEmpty()) {
-        progressDays.sumOf { it.duration } / progressDays.size
-    } else {
-        0L
-    }
+    val selectedAfterDaily = totalUsage / measuredDays.coerceAtLeast(1)
+    val totalDelta = selectedBaselineDaily * measuredDays - totalUsage
     val baselineMeasuredDays = baselineMeasuredEpochDays.size
     val displayedBaselineDaily = selectedBaselineDaily.toDisplayedMinuteMillis()
     val displayedAfterDaily = selectedAfterDaily.toDisplayedMinuteMillis()
-    val averageDelta = displayedBaselineDaily - displayedAfterDaily
-    val averageSaved = averageDelta.coerceAtLeast(0L)
+    val averageDelta = totalDelta / measuredDays.coerceAtLeast(1)
     val candidatePackages = appLabels.keys
         .filterNot { it.isSystemAppPackage() }
         .toSet()
@@ -130,48 +131,36 @@ fun UsageCard(
         }
     }
     val displayedCandidates = if (detailed && pinnedCandidates.isNotEmpty()) pinnedCandidates else topCandidates
-    val summaryText = if (settings.selectedPackages.isEmpty()) {
-        "Выбери приложения, и ScrollLess начнет считать время в них."
-    } else if (firstLaunchPreview && usageStatsGranted && selectedBaselineDaily > 0L) {
-        "История подключена.\n\nВы можете посмотреть, сколько выбранные приложения использовались до ScrollLess. Статистику \"После\" сейчас собираем."
-    } else if (firstLaunchPreview && usageStatsGranted) {
-        "История подключена. Выбери приложения, чтобы увидеть их использование до ScrollLess."
-    } else if (firstLaunchPreview) {
-        "Подключи историю Android, чтобы увидеть прогресс."
-    } else if (usageStatsGranted && selectedBaselineDaily > 0L && selectedAfterDaily > 0L && averageDelta >= 0L) {
-        "С подключенным ScrollLess выбранные приложения используются в среднем на ${averageSaved.formatDuration()} меньше в день. Это примерно ${(averageDelta * 7L).formatDuration()} в неделю."
-    } else if (usageStatsGranted && selectedBaselineDaily > 0L && selectedAfterDaily > 0L) {
-        "Сейчас выбранные приложения используются на ${(-averageDelta).formatDuration()} больше старой нормы."
-    } else if (usageStatsGranted && selectedBaselineDaily > 0L && selectedAfterDaily <= 0L) {
-        "Ниже видно, сколько выбранные приложения использовались до ScrollLess. Статистику после этого пока собираем."
-    } else if (usageStatsGranted && (selectedToday > 0L || selectedYesterday > 0L)) {
-        "ScrollLess уже считает время в выбранных приложениях. Сравнение с прошлой привычкой появится после накопления первых данных."
-    } else if (usageStatsGranted) {
-        "История подключена. Когда появятся первые данные по выбранным приложениям, ScrollLess покажет, стали ли они забирать меньше времени."
-    } else {
-        "Подключи историю Android, чтобы увидеть прогресс."
-    }
-
-    val hasComparison = usageStatsGranted && selectedBaselineDaily > 0L && progressDays.isNotEmpty()
+    val hasComparison = usageStatsGranted && selectedBaselineDaily > 0L && measuredDays > 0
     if (!detailed) {
         val compare = hasComparison && displayedBaselineDaily > 0L
+        val period = if (measuredDays.toLong() == today - installDay - 1) {
+            "с момента установки"
+        } else {
+            "· учтено дней: $measuredDays"
+        }
         val headline = when {
             settings.selectedPackages.isEmpty() -> "Выбери приложения"
             !usageStatsGranted -> "Подключи историю"
             !compare -> selectedToday.formatDuration()
-            averageDelta > 0 -> "−${averageSaved.formatDuration()} в день"
-            averageDelta < 0 -> "+${(-averageDelta).formatDuration()} в день"
+            totalDelta > 0 -> "↓ ${totalDelta.cardDuration()}"
+            totalDelta < 0 -> "↑ ${totalDelta.cardDuration()}"
             else -> "Без изменений"
         }
         val caption = when {
             settings.selectedPackages.isEmpty() -> "Настройки → Отслеживаемые приложения"
             !usageStatsGranted -> "Посмотри, как изменилось время в приложениях"
-            compare -> "В среднем в выбранных приложениях"
-            else -> "Сегодня в выбранных приложениях"
+            !compare -> "Сегодня"
+            totalDelta == 0L -> "В среднем за день $period"
+            else -> {
+                val sign = if (totalDelta > 0) "−" else "+"
+                if (abs(averageDelta) < 30_000L) "Менее минуты в день $period"
+                else "$sign${averageDelta.cardDuration()} в день $period"
+            }
         }
         Card(
             onClick = if (usageStatsGranted || settings.selectedPackages.isEmpty()) onOpenDetails else onOpenUsageAccess,
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFE6EBDD)),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -179,7 +168,7 @@ fun UsageCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Твой прогресс", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("Время в отслеживаемых приложениях", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                 }
                 Text(
@@ -189,87 +178,79 @@ fun UsageCard(
                     color = Color(0xFF304626)
                 )
                 Text(caption, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF485642))
-                if (compare) {
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.material3.HorizontalDivider(color = Color(0xFFC1CBB7))
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Было ${displayedBaselineDaily.formatDuration()}", Modifier.weight(1f))
-                        Text("→", Modifier.padding(horizontal = 8.dp))
-                        Text("Сейчас ${displayedAfterDaily.formatDuration()}", Modifier.weight(1f))
-                    }
-                }
             }
         }
         return
     }
 
-    val timeline: @Composable () -> Unit = {
-        TodayTimelineCard(selectedToday, systemUsage.todayIntervals, settings, appLabels, nowMillis)
-        WeeklyUsageChart(chartDailyUsage, settings.selectedPackages, nowMillis)
-    }
-
-    SectionCard {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!usageStatsGranted) {
-            Text(
-                summaryText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF444444)
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                onClick = onOpenUsageAccess,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = Color(0xFFFFF1B8),
-                    contentColor = Color(0xFF222222)
-                ),
-                border = BorderStroke(1.dp, Color(0xFFE0A800))
-            ) {
-                Text("Подключить историю")
-            }
-        } else {
-            if (!hasComparison || displayedBaselineDaily <= 0L) {
+            ProgressSection {
                 Text(
-                    summaryText,
+                    "Подключи историю Android, чтобы увидеть прогресс.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF444444)
                 )
-            } else {
-                UsageDashboard(
-                    baselineAverageDaily = displayedBaselineDaily,
-                    selectedAfterDaily = displayedAfterDaily,
-                    averageDelta = averageDelta,
-                    baselineMeasuredDays = baselineMeasuredDays,
-                    timeline = timeline,
-                    trackedAppsContent = {
-                        ProgressTable(
-                            settings = settings,
-                            appLabels = appLabels,
-                            baselineUsage = baselineUsage,
-                            baselineDailyUsage = baselineDailyUsage,
-                            baselineMeasuredDays = baselineMeasuredEpochDays,
-                            dailyUsage = chartDailyUsage,
-                            appInstallEpochDay = systemUsage.appInstallEpochDay
-                        )
-                    }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onOpenUsageAccess,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFFFFF1B8),
+                        contentColor = Color(0xFF222222)
+                    ),
+                    border = BorderStroke(1.dp, Color(0xFFE0A800))
+                ) {
+                    Text("Подключить историю")
+                }
+            }
+            return@Column
+        }
+
+        if (settings.selectedPackages.isEmpty()) {
+            ProgressSection {
+                Text(
+                    if (firstLaunchPreview) "Выбери приложения, чтобы увидеть их использование до ScrollLess."
+                    else "Выбери приложения, и ScrollLess начнет считать время в них.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF444444)
                 )
             }
-            if (settings.selectedPackages.isNotEmpty() && (!hasComparison || displayedBaselineDaily <= 0L)) {
-                Spacer(Modifier.height(16.dp))
-                timeline()
-                Spacer(Modifier.height(20.dp))
+        } else {
+            if (hasComparison && displayedBaselineDaily > 0L) {
+                ProgressSection {
+                    UsageDashboard(
+                        baselineAverageDaily = displayedBaselineDaily,
+                        selectedAfterDaily = displayedAfterDaily,
+                        averageDelta = averageDelta,
+                        baselineMeasuredDays = baselineMeasuredDays
+                    )
+                }
+            }
+            ProgressSection {
                 Text("По приложениям", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "В среднем за день",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
+                )
+                Spacer(Modifier.height(8.dp))
                 ProgressTable(
                     settings = settings,
                     appLabels = appLabels,
                     baselineUsage = baselineUsage,
                     baselineDailyUsage = baselineDailyUsage,
                     baselineMeasuredDays = baselineMeasuredEpochDays,
-                    dailyUsage = chartDailyUsage,
-                    appInstallEpochDay = systemUsage.appInstallEpochDay
+                    completed = completed
                 )
             }
-            if (displayedCandidates.isNotEmpty()) {
-                Spacer(Modifier.height(26.dp))
+            ProgressSection {
+                TodayTimelineCard(selectedToday, systemUsage.todayIntervals, settings, appLabels, nowMillis)
+            }
+            WeeklyUsageChart(chartDailyUsage, settings.selectedPackages, nowMillis)
+        }
+
+        if (displayedCandidates.isNotEmpty()) {
+            ProgressSection {
                 SectionHeaderRow(
                     title = "На какие еще приложения уходит время",
                     expanded = candidatesExpanded,
@@ -308,6 +289,18 @@ fun UsageCard(
 }
 
 @Composable
+internal fun ProgressSection(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) { content() }
+    }
+}
+
+@Composable
 private fun SectionHeaderRow(
     title: String,
     expanded: Boolean,
@@ -318,7 +311,7 @@ private fun SectionHeaderRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -331,5 +324,15 @@ private fun SectionHeaderRow(
             imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
             contentDescription = null
         )
+    }
+}
+
+private fun Long.cardDuration(): String {
+    val minutes = (abs(this) + 30_000L) / 60_000L
+    return when {
+        minutes == 0L -> "<1 мин"
+        minutes < 60L -> "$minutes мин"
+        minutes % 60L == 0L -> "${minutes / 60} ч"
+        else -> "${minutes / 60} ч ${minutes % 60} мин"
     }
 }

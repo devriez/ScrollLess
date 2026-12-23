@@ -1,7 +1,12 @@
 package com.devriez.blackwhite.ui.home
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +45,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.devriez.blackwhite.util.remainingLabel
 
 @Composable
@@ -48,6 +52,7 @@ fun HeroCard(
     settings: BlackWhiteSettings,
     nowMillis: Long,
     accessibilityEnabled: Boolean,
+    filterActive: Boolean,
     allowedAppLabel: String,
     notice: String,
     onResume: () -> Unit,
@@ -76,15 +81,12 @@ fun HeroCard(
     }
 
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        val withinSchedule = settings.isWithinSchedule()
-        val filterActive = hasSelectedApps && accessibilityEnabled &&
-            settings.isAppEnabled && !isPaused && withinSchedule
         val status = when {
             !hasSelectedApps -> "Выберите приложения"
             !accessibilityEnabled -> "Фильтр не подключён"
             !settings.isAppEnabled -> "Выключено до завтра"
-            isPaused -> "Пауза · ещё ${settings.pauseRemainingLabel(nowMillis)}"
-            !withinSchedule -> "Вне расписания"
+            isPaused -> "Пауза ${settings.pauseRemainingLabel(nowMillis)}"
+            !filterActive -> "Вне расписания"
             else -> "Фильтр включён"
         }
         HorizonMark(filterActive, Modifier.align(Alignment.CenterHorizontally))
@@ -195,43 +197,65 @@ private fun BlackWhiteSettings.pauseRemainingLabel(nowMillis: Long): String {
 
 @Composable
 private fun HorizonMark(active: Boolean, modifier: Modifier = Modifier) {
-    val landscape by animateColorAsState(
-        if (active) Color(0xFFABACA9) else Color(0xFF98AB83),
-        animationSpec = tween(750),
-        label = "landscape"
+    val night by animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(1500),
+        label = "Day and night"
     )
-    val sun by animateColorAsState(
-        if (active) Color(0xFFF3F0E7) else Color(0xFFF6CB7A),
-        animationSpec = tween(750),
-        label = "sun"
-    )
-    val transition = rememberInfiniteTransition(label = "horizon")
-    val sunHeight by transition.animateFloat(
-        initialValue = 0.39f,
-        targetValue = 0.35f,
+    val transition = rememberInfiniteTransition(label = "Horizon")
+    val height by transition.animateFloat(
+        initialValue = 38f,
+        targetValue = 35f,
         animationSpec = infiniteRepeatable(tween(8500), RepeatMode.Reverse),
-        label = "sun height"
+        label = "Sun and moon height"
     )
-    Canvas(modifier.size(168.dp)) {
-        drawCircle(Color(0xFF373937))
-        drawArc(landscape, -90f, 180f, useCenter = true)
-        drawCircle(sun, size.width * 0.08f, Offset(size.width * 0.73f, size.height * sunHeight))
-        val outline = Path().apply {
-            addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
-        }
-        clipPath(outline) {
-            val horizon = Path().apply {
-                moveTo(0f, size.height * 0.62f)
-                cubicTo(size.width * 0.30f, size.height * 0.43f,
-                    size.width * 0.37f, size.height * 0.81f, size.width, size.height * 0.64f)
+    // The launcher shares these paths and colors in a 100-unit coordinate system.
+    Canvas(modifier.size(204.dp)) {
+        fun shade(day: Long, dark: Long) = lerp(Color(day), Color(dark), night)
+        val factor = size.minDimension / 100f
+        scale(factor, factor, Offset.Zero) {
+            val outline = Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(0f, 0f, 100f, 100f))
             }
-            val ridge = Path().apply {
-                moveTo(size.width * 0.46f, size.height * 0.63f)
-                cubicTo(size.width * 0.72f, size.height * 0.47f,
-                    size.width * 0.75f, size.height * 0.70f, size.width, size.height * 0.57f)
+            clipPath(outline) {
+                val center = Offset(50f, 66f)
+                drawCircle(
+                    Brush.radialGradient(listOf(shade(0xFFC9C9C9, 0xFF646464),
+                        shade(0xFF969696, 0xFF333333)), center, 65f),
+                    50f, Offset(50f, 50f)
+                )
+                clipRect(50f, 0f, 100f, 100f) {
+                    drawCircle(
+                        Brush.radialGradient(listOf(shade(0xFFAADE82, 0xFF704074),
+                            shade(0xFF459659, 0xFF371E45)), center, 65f),
+                        50f, Offset(50f, 50f)
+                    )
+                    val orb = Offset(73f, height)
+                    val glow = shade(0xFFFFDC45, 0xFFFF7338)
+                    drawCircle(Brush.radialGradient(
+                        0.38f to glow.copy(alpha = 0.72f),
+                        0.56f to glow.copy(alpha = 0.35f),
+                        1f to glow.copy(alpha = 0f),
+                        center = orb, radius = 23f
+                    ), 23f, orb)
+                    drawCircle(Brush.verticalGradient(
+                        0f to shade(0xFFFFF3A3, 0xFF942F25),
+                        0.6f to shade(0xFFFFD81A, 0xFFD4512A),
+                        1f to shade(0xFFFFE941, 0xFFFFBC67),
+                        startY = height - 10f, endY = height + 10f
+                    ), 10f, orb)
+                }
+                val horizon = Path().apply {
+                    moveTo(0f, 72f)
+                    cubicTo(36f, 53f, 54f, 89f, 100f, 79f)
+                }
+                val ridge = Path().apply {
+                    moveTo(55f, 75.28f)
+                    cubicTo(65f, 70f, 81f, 66f, 100f, 71f)
+                }
+                drawPath(horizon, Color.White, style = Stroke(0.8f))
+                drawPath(ridge, Color.White, style = Stroke(0.7f))
             }
-            drawPath(ridge, Color(0xFFF7F7F2), style = Stroke(1.2.dp.toPx()))
-            drawPath(horizon, Color(0xFFF7F7F2), style = Stroke(1.5.dp.toPx()))
         }
     }
 }

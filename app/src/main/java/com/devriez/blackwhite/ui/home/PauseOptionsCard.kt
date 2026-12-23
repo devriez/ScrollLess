@@ -259,7 +259,7 @@ private fun PauseOptionBlock(
 ) {
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (active) Color(0xFFEAF4EE) else Color(0xFFF7F7F2)
+            containerColor = if (active) Color(0xFFEAF4EE) else MaterialTheme.colorScheme.surfaceVariant
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {

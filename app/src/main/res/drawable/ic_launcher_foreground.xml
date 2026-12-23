@@ -1,17 +1,45 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <!-- Emerald Green Center Circle -->
-    <path
-        android:fillColor="#146C43"
-        android:pathData="M54,20 C35.22,20 20,35.22 20,54 C20,72.78 35.22,88 54,88 C72.78,88 88,72.78 88,54 C88,35.22 72.78,20 54,20 Z" />
-
-    <!-- Power Symbol Outer Ring and Inner Line -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M51,34 H57 V50 H51 Z M54,34 C42.95,34 34,42.95 34,54 C34,65.05 42.95,74 54,74 C65.05,74 74,65.05 74,54 C74,45.58 68.8,38.38 61.43,35.39 L59.1,40.94 C63.95,42.91 67.4,47.65 67.4,54 C67.4,61.4 61.4,67.4 54,67.4 C46.6,67.4 40.6,61.4 40.6,54 C40.6,47.65 44.05,42.91 48.9,40.94 L46.57,35.39 C39.2,38.38 34,45.58 34,54 Z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Night version of HorizonMark within the adaptive icon safe zone. -->
+    <group android:translateX="21" android:translateY="21"
+        android:scaleX="0.66" android:scaleY="0.66">
+        <path android:pathData="M50,0 A50,50 0,1 0,50,100 A50,50 0,1 0,50,0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="50" android:centerY="66"
+                    android:gradientRadius="65" android:startColor="#646464" android:endColor="#333333"/>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M50,0 A50,50 0,0 1,50,100 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="50" android:centerY="66"
+                    android:gradientRadius="65" android:startColor="#704074" android:endColor="#371E45"/>
+            </aapt:attr>
+        </path>
+        <clip-path android:pathData="M50,0 A50,50 0,1 0,50,100 A50,50 0,1 0,50,0 Z"/>
+        <path android:pathData="M50,37 A23,23 0,1 0,96,37 A23,23 0,1 0,50,37 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="radial" android:centerX="73" android:centerY="37" android:gradientRadius="23">
+                    <item android:offset="0" android:color="#B8FF7338"/>
+                    <item android:offset="0.38" android:color="#B8FF7338"/>
+                    <item android:offset="0.56" android:color="#59FF7338"/>
+                    <item android:offset="1" android:color="#00FF7338"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M63,37 A10,10 0,1 0,83,37 A10,10 0,1 0,63,37 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="73" android:startY="27" android:endX="73" android:endY="47">
+                    <item android:offset="0" android:color="#942F25"/>
+                    <item android:offset="0.6" android:color="#D4512A"/>
+                    <item android:offset="1" android:color="#FFBC67"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="0.8"
+            android:pathData="M0,72 C36,53 54,89 100,79"/>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="0.7"
+            android:pathData="M55,75.28 C65,70 81,66 100,71"/>
+    </group>
 </vector>

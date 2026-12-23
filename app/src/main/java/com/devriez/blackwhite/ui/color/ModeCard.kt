@@ -1,5 +1,14 @@
 package com.devriez.blackwhite.ui.color
 
+import androidx.compose.material3.Slider
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.devriez.blackwhite.MAX_FADE_SECONDS
+import com.devriez.blackwhite.fadeLabel
+import com.devriez.blackwhite.filterAlpha
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,17 +73,7 @@ fun ModeCard(
                     demoPercent = 100
                     break
                 }
-                val simulatedMs = (elapsed.toFloat() / totalDemoTimeMs.toFloat()) * 60_000f
-                val midAlpha = if (settings.quickFilterStyle == QuickFilterStyle.Light) 220f else 205f
-                val alpha = if (simulatedMs <= 30_000f) {
-                    val p = (simulatedMs / 30_000f).coerceIn(0f, 1f)
-                    val sp = p * p * (3f - 2f * p)
-                    sp * midAlpha
-                } else {
-                    val p = ((simulatedMs - 30_000f) / 30_000f).coerceIn(0f, 1f)
-                    val sp = p * p * (3f - 2f * p)
-                    midAlpha + sp * (255f - midAlpha)
-                }
+                val alpha = filterAlpha(elapsed, totalDemoTimeMs, settings.quickFilterStyle == QuickFilterStyle.Light)
                 demoAlphaProgress = alpha / 255f
                 demoPercent = ((alpha / 255f) * 100f).toInt().coerceIn(0, 100)
                 delay(30L)
@@ -93,7 +92,7 @@ fun ModeCard(
             FilterChip(
                 selected = settings.quickFilterStyle == QuickFilterStyle.Dark,
                 onClick = { onQuickFilterStyleChange(QuickFilterStyle.Dark) },
-                label = { Text("Темный") }
+                label = { Text("Тёмный") }
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -109,7 +108,7 @@ fun ModeCard(
         ) {
             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text(if (isDemonstrating) "Идет демо на экране ($demoPercent%)" else "Попробовать на всем экране")
+            Text(if (isDemonstrating) "Идет демо на экране ($demoPercent%)" else "Демо на весь экран · 5 с")
         }
     }
 }
@@ -163,4 +162,51 @@ private fun ColorPreviewBlock(color: Color, modifier: Modifier = Modifier) {
             .height(48.dp)
             .background(color)
     )
+}
+
+@Composable
+internal fun FadeDurationCard(fadeSeconds: Int, onFadeChange: (Int) -> Unit) {
+    SectionCard {
+        var seconds by remember(fadeSeconds) { mutableIntStateOf(fadeSeconds) }
+        fun adjust(delta: Int) {
+            seconds = (seconds + delta).coerceIn(1, MAX_FADE_SECONDS)
+            onFadeChange(seconds)
+        }
+        Text(
+            "За это время фильтр плавно усиливается, пока полностью не скроет содержимое приложения.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(20.dp))
+        Text(
+            fadeLabel(seconds),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { adjust(-1) }, enabled = seconds > 1,
+                modifier = Modifier.semantics { contentDescription = "Уменьшить на секунду" }
+            ) { Text("−") }
+            Slider(
+                value = seconds.toFloat(),
+                onValueChange = { seconds = it.roundToInt() },
+                onValueChangeFinished = { onFadeChange(seconds) },
+                valueRange = 1f..MAX_FADE_SECONDS.toFloat(),
+                modifier = Modifier.weight(1f).semantics {
+                    contentDescription = "Время усиления фильтра"
+                    stateDescription = fadeLabel(seconds)
+                }
+            )
+            IconButton(
+                onClick = { adjust(1) }, enabled = seconds < MAX_FADE_SECONDS,
+                modifier = Modifier.semantics { contentDescription = "Увеличить на секунду" }
+            ) { Text("+") }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("1 с", style = MaterialTheme.typography.bodySmall)
+            Text(fadeLabel(MAX_FADE_SECONDS), style = MaterialTheme.typography.bodySmall)
+        }
+    }
 }

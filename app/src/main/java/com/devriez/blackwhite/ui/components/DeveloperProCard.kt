@@ -19,6 +19,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import com.devriez.blackwhite.OverviewDiagnostics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +44,7 @@ fun DeveloperProCard(
 
     Spacer(Modifier.height(16.dp))
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFEDEDE8)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         border = BorderStroke(1.dp, Color(0xFFDDDDCB))
     ) {
@@ -119,6 +121,22 @@ fun DeveloperProCard(
                     }
                     OutlinedButton(onClick = onResetPauses) {
                         Text("Сбросить")
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                val logging by OverviewDiagnostics.enabled.collectAsState()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Диагностика экранов", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Switch(checked = logging, onCheckedChange = OverviewDiagnostics::toggle)
+                }
+                if (logging) {
+                    val entries by OverviewDiagnostics.entries.collectAsState()
+                    Text("Последние 15 переходов. Журнал очищается при отключении.",
+                        style = MaterialTheme.typography.bodySmall)
+                    entries.forEach { entry ->
+                        Spacer(Modifier.height(5.dp))
+                        Text(entry, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

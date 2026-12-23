@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.util.averageScrollLessUsage
+import com.devriez.blackwhite.util.CompletedUsage
 import com.devriez.blackwhite.util.averageUsageOnDays
 import com.devriez.blackwhite.util.formatDuration
 
@@ -34,12 +34,11 @@ fun ProgressTable(
     baselineUsage: Map<String, Long>,
     baselineDailyUsage: Map<Long, Map<String, Long>>,
     baselineMeasuredDays: List<Long>,
-    dailyUsage: Map<Long, Map<String, Long>>,
-    appInstallEpochDay: Long
+    completed: CompletedUsage
 ) {
     if (settings.selectedPackages.isEmpty()) return
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
@@ -48,7 +47,7 @@ fun ProgressTable(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Приложение",
                     modifier = Modifier.weight(1.25f),
@@ -56,15 +55,15 @@ fun ProgressTable(
                     color = Color(0xFF666666)
                 )
                 Text(
-                    "Было",
-                    modifier = Modifier.weight(0.62f),
+                    "До ScrollLess",
+                    modifier = Modifier.weight(1f),
                     textAlign = TextAlign.End,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF666666)
                 )
                 Text(
-                    "Стало",
-                    modifier = Modifier.weight(0.72f),
+                    "Со ScrollLess",
+                    modifier = Modifier.weight(1f),
                     textAlign = TextAlign.End,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFF666666)
@@ -79,17 +78,20 @@ fun ProgressTable(
                         totalUsage = baselineUsage,
                         days = baselineMeasuredDays
                     )
-                    val afterDuration = averageScrollLessUsage(
-                        setOf(packageName),
-                        dailyUsage,
-                        appInstallEpochDay = appInstallEpochDay
-                    )
+                    val afterDuration = completed.average(packageName)
                     ProgressTableRow(
                         appName = appLabels[packageName] ?: packageName,
                         before = beforeDuration.formatDuration(),
-                        after = afterDuration.formatDuration()
+                        after = if (completed.days == 0) "—" else afterDuration.formatDuration()
                     )
                 }
+            if (completed.days == 0) {
+                Text(
+                    "Собираем данные.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF666666)
+                )
+            }
         }
     }
 }
@@ -117,8 +119,8 @@ fun ProgressTableRow(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1
             )
-            ProgressTableValue(before, Modifier.weight(0.62f), Color(0xFF666666))
-            ProgressTableValue(after, Modifier.weight(0.72f), Color(0xFF3A6652))
+            ProgressTableValue(before, Modifier.weight(1f), Color(0xFF666666))
+            ProgressTableValue(after, Modifier.weight(1f), Color(0xFF3A6652))
         }
     }
 }

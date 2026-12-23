@@ -34,9 +34,7 @@ fun UsageDashboard(
     baselineAverageDaily: Long,
     selectedAfterDaily: Long,
     averageDelta: Long,
-    baselineMeasuredDays: Int,
-    timeline: @Composable () -> Unit,
-    trackedAppsContent: @Composable () -> Unit
+    baselineMeasuredDays: Int
 ) {
     val savedTitle = when {
         averageDelta > 0L -> "На ${averageDelta.formatDuration()} в день меньше"
@@ -51,7 +49,7 @@ fun UsageDashboard(
     Text(
         savedTitle,
         modifier = Modifier.fillMaxWidth()
-            .background(Color(0xFFE6EBDD), RoundedCornerShape(12.dp))
+            .background(Color.White, RoundedCornerShape(12.dp))
             .padding(vertical = 12.dp, horizontal = 8.dp),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.SemiBold,
@@ -80,12 +78,6 @@ fun UsageDashboard(
             color = Color(0xFF666666)
         )
     }
-
-    Spacer(Modifier.height(16.dp))
-    timeline()
-    Spacer(Modifier.height(20.dp))
-    Text("По приложениям", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    trackedAppsContent()
 }
 
 @Composable
@@ -95,7 +87,7 @@ fun ProgressComparisonCard(
 ) {
     val maxDuration = maxOf(beforeDuration, afterDuration).coerceAtLeast(1L)
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F1EC)),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(

@@ -28,11 +28,13 @@ fun BlackWhiteTheme(content: @Composable () -> Unit) {
             primary = Color(0xFF222222),
             onPrimary = Color.White,
             secondary = Color(0xFF3A6652),
-            background = Color(0xFFF7F7F2),
+            background = Color(0xFFFCF8F3),
+            surfaceVariant = Color(0xFFE6EBDD),
+            onSurfaceVariant = Color(0xFF222222),
             surface = Color.White
         ),
         content = {
-            Surface(color = Color(0xFFF7F7F2)) {
+            Surface(color = MaterialTheme.colorScheme.background) {
                 content()
             }
         }

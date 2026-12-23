@@ -22,7 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apps
@@ -31,6 +35,8 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,6 +77,7 @@ import com.devriez.blackwhite.data.model.SystemUsageSnapshot
 import com.devriez.blackwhite.ui.apps.AppRow
 import com.devriez.blackwhite.ui.apps.AppsGroupHeader
 import com.devriez.blackwhite.ui.apps.AppsHeader
+import com.devriez.blackwhite.ui.color.FadeDurationCard
 import com.devriez.blackwhite.ui.color.ModeCard
 import com.devriez.blackwhite.ui.components.DeveloperProCard
 import com.devriez.blackwhite.ui.components.PermissionsCard
@@ -114,6 +121,7 @@ private enum class AppScreen(val title: String) {
     Progress("Прогресс"),
     Apps("Приложения"),
     Color("Режим"),
+    FadeDuration("Время усиления фильтра"),
     Schedule("Расписание"),
     Pro("ScrollLess Pro")
 }
@@ -171,6 +179,7 @@ fun BlackWhiteApp() {
 
     LaunchedEffect(settings.firstLaunchPreview, firstLaunchHistoryRequested) {
         apps = withContext(Dispatchers.IO) { context.loadLaunchableApps() }
+        var lastSavedDay: Long? = null
         while (true) {
             nowMillis = System.currentTimeMillis()
             permissionSnapshot = PermissionSnapshot(
@@ -185,6 +194,11 @@ fun BlackWhiteApp() {
                 }
             } else if (permissionSnapshot.usageStatsGranted) {
                 systemUsage = withContext(Dispatchers.IO) { context.loadSystemUsageSnapshot() }
+                val today = LocalDate.now().toEpochDay()
+                if (today != lastSavedDay && systemUsage.last7DaysDaily.isNotEmpty()) {
+                    store.saveCompletedUsage(systemUsage.last7DaysDaily, systemUsage.appInstallEpochDay)
+                    lastSavedDay = today
+                }
                 scope.launch {
                     store.captureBaselineIfEmpty(
                         systemUsage.beforeInstallUsage,
@@ -220,10 +234,18 @@ fun BlackWhiteApp() {
         firstLaunchHistoryRequested = false
     }
 
+    val filterActive = settings.selectedPackages.isNotEmpty() &&
+        permissionSnapshot.accessibilityEnabled && settings.isAppEnabled &&
+        !settings.isPaused(nowMillis) && settings.isWithinSchedule()
+    BackHandler(enabled = currentScreen == AppScreen.FadeDuration) {
+        currentScreen = AppScreen.Settings
+    }
+    val sectionBackground = MaterialTheme.colorScheme.background
     Scaffold(
+        containerColor = sectionBackground,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFF7F7F2)),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = sectionBackground),
                 title = {
                     val title = if (currentScreen == AppScreen.Apps) {
                         if (settings.isPro) {
@@ -241,7 +263,7 @@ fun BlackWhiteApp() {
                         IconButton(
                             onClick = {
                                 currentScreen = when (currentScreen) {
-                                    AppScreen.Apps, AppScreen.Schedule, AppScreen.Color -> AppScreen.Settings
+                                    AppScreen.Apps, AppScreen.Schedule, AppScreen.Color, AppScreen.FadeDuration -> AppScreen.Settings
                                     else -> AppScreen.Home
                                 }
                             }
@@ -272,6 +294,7 @@ fun BlackWhiteApp() {
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(targetScreen) {
+                        if (targetScreen == AppScreen.FadeDuration) return@pointerInput
                         var totalDragX = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { totalDragX = 0f },
@@ -283,7 +306,7 @@ fun BlackWhiteApp() {
                             }
                         )
                     }
-                    .background(Color(0xFFF7F7F2))
+                    .background(sectionBackground)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -291,6 +314,7 @@ fun BlackWhiteApp() {
                     AppScreen.Home -> {
                         item(key = "home_hero_card") {
                             HeroCard(
+                                filterActive = filterActive,
                                 settings = settings,
                                 nowMillis = nowMillis,
                                 accessibilityEnabled = permissionSnapshot.accessibilityEnabled,
@@ -421,12 +445,20 @@ fun BlackWhiteApp() {
                             )
                         }
                         item(key = "settings_color_item") {
-                            val modeSubtitle = if (settings.quickFilterStyle == QuickFilterStyle.Dark) "Темный режим" else "Светлый режим"
+                            val modeSubtitle = if (settings.quickFilterStyle == QuickFilterStyle.Dark) "Тёмный" else "Светлый"
                             SettingsItemCard(
                                 icon = Icons.Default.Visibility,
                                 title = "Режим",
                                 subtitle = modeSubtitle,
                                 onClick = { currentScreen = AppScreen.Color }
+                            )
+                        }
+                        item(key = "settings_fade_duration") {
+                            SettingsItemCard(
+                                icon = Icons.Default.Timer,
+                                title = AppScreen.FadeDuration.title,
+                                subtitle = fadeLabel(settings.fadeSeconds),
+                                onClick = { currentScreen = AppScreen.FadeDuration }
                             )
                         }
                         item(key = "settings_developer_pro_card") {
@@ -561,7 +593,7 @@ fun BlackWhiteApp() {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFFF7F7F2))
+                                    .background(sectionBackground)
                                     .padding(bottom = 4.dp)
                             ) {
                                 AppsHeader(
@@ -662,6 +694,14 @@ fun BlackWhiteApp() {
                         }
                     }
 
+                    AppScreen.FadeDuration -> {
+                        item(key = "fade_duration") {
+                            FadeDurationCard(settings.fadeSeconds) { seconds ->
+                                scope.launch { store.setFadeSeconds(seconds) }
+                            }
+                        }
+                    }
+
                     AppScreen.Schedule -> {
                         item(key = "schedule_card") {
                             ScheduleCard(
@@ -688,6 +728,8 @@ fun BlackWhiteApp() {
         }
     }
 }
+
+
 
 
 

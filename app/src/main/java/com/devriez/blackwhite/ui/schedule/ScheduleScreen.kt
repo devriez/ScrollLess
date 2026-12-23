@@ -130,7 +130,7 @@ private fun ScheduleGroupRow(
 
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = if (enabled) Color(0xFFF1F1EC) else Color(0xFFF7F7F2)
+                containerColor = if (enabled) Color.White else Color(0xFFF1F1EC)
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             shape = RoundedCornerShape(12.dp)

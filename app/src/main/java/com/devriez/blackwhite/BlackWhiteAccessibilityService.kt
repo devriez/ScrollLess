@@ -15,6 +15,7 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,18 +49,33 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     private var filterRampElapsedMillis: Long = 0L
     private data class PausedRamp(val elapsedMillis: Long, val closedAtMillis: Long)
     private val pausedRamps = mutableMapOf<String, PausedRamp>()
+    private val overview = OverviewTracker()
+    private var overviewJob: Job? = null
+    private var screenOff = false
+    private var activityWindow = -1
+    private var activityPackage: String? = null
+    private var activityClass: String? = null
+    private val homePackage by lazy {
+        packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY
+        )?.activityInfo?.packageName?.takeUnless { it == "android" }
+    }
     private var overlayRampJob: Job? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    screenOff = true
+                    endOverview()
+                    pendingClearJob?.cancel()
                     recordProtectionUntilNow()
                     recordUsageUntilNow()
                     lastSelectedPackageName = null
                     clearFilters()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    screenOff = false
                     updateFilterForCurrentPackage()
                 }
             }
@@ -84,13 +100,22 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        val packageName = event?.packageName?.toString() ?: return
-        recordUsageIfPackageChanged(packageName)
-        currentPackageName = packageName
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            activityWindow = event.windowId
+            activityPackage = event.packageName?.toString()
+            activityClass = event.className?.toString()
+        }
+        event?.packageName?.toString()?.let { pkg ->
+            recordUsageIfPackageChanged(pkg)
+            currentPackageName = pkg
+        }
         updateFilterForCurrentPackage()
     }
 
     override fun onInterrupt() {
+        endOverview()
+        pendingClearJob?.cancel()
+        recordProtectionUntilNow()
         clearFilters()
     }
 
@@ -165,26 +190,115 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
 
     private fun isDeviceLocked(): Boolean {
         val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
-        return keyguardManager?.isKeyguardLocked == true
+        return screenOff || keyguardManager?.isKeyguardLocked == true
+    }
+
+    private fun endOverview() {
+        overview.reset()
+        overviewJob?.cancel()
+        overviewJob = null
+    }
+
+    private fun eligible(pkg: String): Boolean =
+        pkg in currentSettings.selectedPackages && currentSettings.isAppEnabled &&
+            !currentSettings.isPaused() && !currentSettings.isPackageAllowed(pkg) &&
+            currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value)
+
+    // Check visible UI structure only. Never read labels, screen text or thumbnails.
+    private fun overviewEvidence(root: AccessibilityNodeInfo): String? {
+        val signals = OverviewSignals()
+        if (activityWindow == root.windowId && activityPackage == root.packageName?.toString()) {
+            signals.activityHint(activityClass)
+        }
+        var budget = 90
+        fun visit(node: AccessibilityNodeInfo, depth: Int) {
+            if (--budget < 0 || depth > 12 || !node.isVisibleToUser) return
+            signals.add(node.viewIdResourceName, node.className?.toString())
+            for (index in 0 until node.childCount.coerceAtMost(32)) {
+                if (budget <= 0) break
+                val child = node.getChild(index) ?: continue
+                try { visit(child, depth + 1) } finally { child.recycle() }
+            }
+        }
+        visit(root, 0)
+        return signals.evidence
+    }
+
+    private fun watchOverview() {
+        if (overviewJob?.isActive == true) return
+        overviewJob = scope.launch {
+            while (overview.watching) {
+                val remaining = overview.remaining(SystemClock.elapsedRealtime())
+                val interval = if (overview.confirmed) 350L else 150L
+                delay(if (remaining > 0) minOf(remaining, interval) else interval)
+                updateFilterForCurrentPackage()
+            }
+        }
+    }
+
+    private fun handleOverview(): Boolean {
+        val source = overview.source ?: return false
+        if (!eligible(source) || currentSettings.filterMode != FilterMode.Quick) {
+            endOverview()
+            return false
+        }
+        val root = rootInActiveWindow
+        val pkg = root?.packageName?.toString()
+        if (pkg != null && !isOverviewHost(pkg, homePackage)) {
+            root.recycle()
+            if (pkg != source || overview.watching) endOverview()
+            return false
+        }
+        val evidence = if (root == null) null else try {
+            if (pkg != null && root.refresh()) overviewEvidence(root) else null
+        } finally { root.recycle() }
+        val now = SystemClock.elapsedRealtime()
+        val visible = overview.observe(now, evidence != null)
+        pendingClearJob?.cancel()
+        if (overview.watching) watchOverview()
+        if (!visible) {
+            hideQuickOverlay()
+            if (!overview.watching) {
+                lastSelectedPackageName = null
+                recordProtectionUntilNow()
+                stopFilterRamp()
+                updateActiveSelectedPackage(null)
+            }
+            val hint = activityClass?.takeIf { activityPackage == pkg }?.substringAfterLast('.')
+            OverviewDiagnostics.record("Нет подтверждения · ${pkg ?: "—"} · ${hint ?: "—"}")
+            return true
+        }
+        // Keep the source app's monotonic clock running even when the overlay is hidden.
+        if (overview.remaining(now) > 0L) {
+            hideQuickOverlay()
+            OverviewDiagnostics.record("Недавние · 5 с · $pkg · $evidence")
+        } else {
+            showQuickOverlay()
+            OverviewDiagnostics.record("Недавние · фильтр · $pkg · $evidence")
+        }
+        return true
     }
 
     private fun updateFilterForCurrentPackage() {
+        val isDemoActive = currentSettings.demoRampUntilMillis > System.currentTimeMillis()
+        scheduleDemoRefreshIfNeeded()
+        if (isDeviceLocked() || isDemoActive) endOverview()
+        else if (handleOverview()) return
         val foregroundPackageName = selectedForegroundPackageName(allowStickyFallback = true)
         updateActiveSelectedPackage(foregroundPackageName)
         scheduleAllowedRefreshIfNeeded(foregroundPackageName)
-        val isDemoActive = currentSettings.demoRampUntilMillis > System.currentTimeMillis()
-        scheduleDemoRefreshIfNeeded()
-
-        val shouldEnable = isDemoActive || (!isDeviceLocked() &&
-            foregroundPackageName != null &&
-            currentSettings.isAppEnabled &&
-            !currentSettings.isPaused() &&
-            !currentSettings.isPackageAllowed(foregroundPackageName) &&
-            currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value))
-        writeDebugStatus(
-            decision = if (shouldEnable) "enable/keep" else "schedule clear",
-            foregroundPackageName = foregroundPackageName
-        )
+        val shouldEnable = !isDeviceLocked() && (isDemoActive ||
+            (foregroundPackageName != null && eligible(foregroundPackageName)))
+        if (OverviewDiagnostics.enabled.value) {
+            val root = activeRootPackageName()
+            val label = when {
+                isDeviceLocked() -> "Блокировка"
+                shouldEnable -> "Фильтр"
+                root != null && isOverviewHost(root, homePackage) -> "Лаунчер или система"
+                else -> "Без фильтра"
+            }
+            OverviewDiagnostics.record("$label · ${root ?: "—"}")
+        }
 
         if (!shouldEnable) {
             recordProtectionUntilNow()
@@ -199,6 +313,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         when (currentSettings.filterMode) {
             FilterMode.Quick -> {
                 disableFullModeIfNeeded()
+                if (!isDemoActive) overview.reset(foregroundPackageName)
                 startOrResetFilterRamp(foregroundPackageName ?: "demo")
                 showQuickOverlay()
             }
@@ -222,19 +337,12 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
                 currentSettings.isPackageAllowed(selectedForegroundPackage) ||
                 !currentSettings.isWithinSchedule(LocalTime.now(), LocalDate.now().dayOfWeek.value) ||
                 selectedForegroundPackage == null
-            writeDebugStatus(
-                decision = if (shouldStillClear) "clear" else "keep after delay",
-                foregroundPackageName = selectedForegroundPackage
-            )
-
             if (shouldStillClear) {
                 recordProtectionUntilNow()
                 lastSelectedPackageName = null
                 clearFilters()
             } else {
-                startProtectionTimer()
-                lastSelectedPackageName = selectedForegroundPackage
-                startOrResetFilterRamp(selectedForegroundPackage)
+                updateFilterForCurrentPackage()
             }
         }
     }
@@ -317,29 +425,6 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         return rootInActiveWindow?.packageName?.toString()
     }
 
-    private fun visibleSelectedWindowPackageName(): String? {
-        return windows
-            .asSequence()
-            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            .mapNotNull { it.root?.packageName?.toString() }
-            .firstOrNull { it in currentSettings.selectedPackages }
-    }
-
-    private fun writeDebugStatus(decision: String, foregroundPackageName: String?) {
-        val status = buildString {
-            appendLine("decision=$decision")
-            appendLine("event=$currentPackageName")
-            appendLine("activeRoot=${activeRootPackageName()}")
-            appendLine("foreground=$foregroundPackageName")
-            appendLine("visibleSelected=${visibleSelectedWindowPackageName()}")
-            appendLine("lastSelected=$lastSelectedPackageName")
-            appendLine("selected=${currentSettings.selectedPackages.joinToString()}")
-        }
-        scope.launch(Dispatchers.IO) {
-            settingsStore.setDebugStatus(status)
-        }
-    }
-
     private fun showQuickOverlay() {
         overlayView?.let {
             it.setBackgroundColor(quickOverlayColor())
@@ -391,8 +476,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         if (currentSettings.demoRampUntilMillis > now) {
             val demoStart = currentSettings.demoRampUntilMillis - 5_000L
             val elapsed = (now - demoStart).coerceIn(0L, 5_000L)
-            val simulatedElapsedMs = (elapsed.toFloat() / 5_000f) * OVERLAY_RAMP_DURATION_MS
-            val alpha = calculateAlphaForElapsed(simulatedElapsedMs.toLong(), currentSettings.quickFilterStyle)
+            val alpha = filterAlpha(elapsed, 5_000L, currentSettings.quickFilterStyle == QuickFilterStyle.Light)
             return when (currentSettings.quickFilterStyle) {
                 QuickFilterStyle.Light -> Color.argb(alpha, 166, 166, 166)
                 QuickFilterStyle.Dark -> Color.argb(alpha, 24, 24, 24)
@@ -402,7 +486,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
             0L
         } else {
             (filterRampElapsedMillis + SystemClock.elapsedRealtime() - filterRampStartedAtMillis)
-                .coerceIn(0L, OVERLAY_RAMP_DURATION_MS)
+                .coerceIn(0L, fadeDurationMs)
         }
         val alpha = calculateAlphaForElapsed(elapsed, currentSettings.quickFilterStyle)
         return when (currentSettings.quickFilterStyle) {
@@ -411,23 +495,10 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun calculateAlphaForElapsed(elapsedMs: Long, style: QuickFilterStyle): Int {
-        val midAlpha = if (style == QuickFilterStyle.Light) LIGHT_FILTER_MID_ALPHA else DARK_FILTER_MID_ALPHA
-        val targetAlpha = 255
-        val stage1Duration = RAMP_STAGE1_DURATION_MS
-        val stage2Duration = OVERLAY_RAMP_DURATION_MS - RAMP_STAGE1_DURATION_MS
+    private val fadeDurationMs get() = currentSettings.fadeSeconds * 1_000L
 
-        return if (elapsedMs <= stage1Duration) {
-            val progress = (elapsedMs.toFloat() / stage1Duration.toFloat()).coerceIn(0f, 1f)
-            val smoothProgress = progress * progress * (3f - 2f * progress)
-            (smoothProgress * midAlpha).toInt().coerceIn(0, midAlpha)
-        } else {
-            val stage2Elapsed = elapsedMs - stage1Duration
-            val progress = (stage2Elapsed.toFloat() / stage2Duration.toFloat()).coerceIn(0f, 1f)
-            val smoothProgress = progress * progress * (3f - 2f * progress)
-            (midAlpha + smoothProgress * (targetAlpha - midAlpha)).toInt().coerceIn(midAlpha, 255)
-        }
-    }
+    private fun calculateAlphaForElapsed(elapsedMs: Long, style: QuickFilterStyle): Int =
+        filterAlpha(elapsedMs, fadeDurationMs, style == QuickFilterStyle.Light)
 
     private fun startOrResetFilterRamp(packageName: String) {
         if (filterRampPackageName != packageName) {
@@ -446,7 +517,13 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         if (overlayRampJob?.isActive == true) return
         overlayRampJob = scope.launch {
             while (true) {
-                delay(OVERLAY_RAMP_UPDATE_MS)
+                val remaining = fadeDurationMs - filterRampElapsedMillis -
+                    (SystemClock.elapsedRealtime() - filterRampStartedAtMillis)
+                if (remaining <= 0L) {
+                    overlayView?.setBackgroundColor(quickOverlayColor())
+                    break
+                }
+                delay(minOf(remaining, (fadeDurationMs / 60).coerceIn(16L, OVERLAY_RAMP_UPDATE_MS)))
                 overlayView?.setBackgroundColor(quickOverlayColor())
             }
         }
@@ -458,7 +535,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         val now = SystemClock.elapsedRealtime()
         filterRampPackageName?.let { packageName ->
             val elapsed = (filterRampElapsedMillis + now - filterRampStartedAtMillis)
-                .coerceIn(0L, OVERLAY_RAMP_DURATION_MS)
+                .coerceIn(0L, fadeDurationMs)
             pausedRamps[packageName] = PausedRamp(elapsed, now)
         }
         filterRampPackageName = null
@@ -510,11 +587,7 @@ class BlackWhiteAccessibilityService : AccessibilityService() {
         private const val PROTECTION_FLUSH_INTERVAL_MS = 5_000L
         private const val STICKY_FALLBACK_MS = 5_000L
         private const val OVERLAY_RAMP_UPDATE_MS = 250L
-        private const val OVERLAY_RAMP_DURATION_MS = 60_000L
-        private const val RAMP_STAGE1_DURATION_MS = 30_000L
         private const val RAMP_RESET_DELAY_MS = 120_000L
-        private const val LIGHT_FILTER_MID_ALPHA = 220
-        private const val DARK_FILTER_MID_ALPHA = 205
     }
 
     private fun String?.isRegularNonSelectedApp(): Boolean {
