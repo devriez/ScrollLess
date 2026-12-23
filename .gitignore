@@ -7,3 +7,12 @@ captures/
 *.keystore
 *.jks
 app/build/
+.kotlin/
+.DS_Store
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.hprof
+/generated_images/
+/preview_proposals.html

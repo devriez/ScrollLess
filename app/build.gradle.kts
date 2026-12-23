@@ -1,7 +1,7 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.devriez.blackwhite"
+        applicationId = "com.devriez.scrollless"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -31,26 +31,49 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation(platform(libs.compose.bom))
+    implementation(libs.activity.compose)
+    implementation(libs.material3)
+    implementation(libs.material.icons.extended)
+    implementation(libs.ui)
+    implementation(libs.ui.tooling.preview)
+    implementation(libs.datastore.preferences)
+    implementation(libs.lifecycle.runtime.ktx)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.coroutines.android)
 
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation(libs.lifecycle.runtime.compose)
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    debugImplementation(libs.ui.tooling)
+}
+
+val ktlint by configurations.creating
+
+dependencies {
+    ktlint(libs.ktlint)
+}
+
+for (checkOnly in listOf(true, false)) {
+    tasks.register<JavaExec>(if (checkOnly) "ktlintCheck" else "ktlintFormat") {
+        group = "verification"
+        classpath = ktlint
+        mainClass.set("com.pinterest.ktlint.Main")
+        jvmArgs("--add-opens=java.base/java.lang=ALL-UNNAMED")
+        if (!checkOnly) args("--format")
+        args("src/**/*.kt")
+    }
 }
