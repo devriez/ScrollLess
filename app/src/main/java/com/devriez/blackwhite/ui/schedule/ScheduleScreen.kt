@@ -28,8 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.DaySchedule
+import com.devriez.blackwhite.domain.BlackWhiteSettings
+import com.devriez.blackwhite.domain.DaySchedule
 import com.devriez.blackwhite.ui.components.SectionCard
 import com.devriez.blackwhite.ui.components.WheelTimePickerDialog
 import com.devriez.blackwhite.util.formatTime

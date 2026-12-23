@@ -109,19 +109,6 @@ fun HeroButtonContent(
 }
 
 @Composable
-fun HeroButtonCaption(label: String, modifier: Modifier = Modifier) {
-    Text(
-        label,
-        modifier = modifier,
-        textAlign = TextAlign.Center,
-        style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF444444),
-        maxLines = 1
-    )
-}
-
-@Composable
 fun SettingsItemCard(
     icon: ImageVector,
     title: String,

@@ -20,7 +20,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import com.devriez.blackwhite.OverviewDiagnostics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,7 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
+import com.devriez.blackwhite.domain.BlackWhiteSettings
+import com.devriez.blackwhite.service.OverviewDiagnostics
 
 @Composable
 fun DeveloperProCard(
@@ -132,8 +132,10 @@ fun DeveloperProCard(
                 }
                 if (logging) {
                     val entries by OverviewDiagnostics.entries.collectAsState()
-                    Text("Последние 15 переходов. Журнал очищается при отключении.",
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Последние 15 переходов. Журнал очищается при отключении.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     entries.forEach { entry ->
                         Spacer(Modifier.height(5.dp))
                         Text(entry, style = MaterialTheme.typography.bodySmall)

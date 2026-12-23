@@ -10,8 +10,6 @@ import android.content.Intent
 import android.os.Process
 import android.provider.Settings
 import com.devriez.blackwhite.BlackWhiteAccessibilityService
-import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.DailyBreakStats
 import com.devriez.blackwhite.data.model.AppUsageInterval
 import com.devriez.blackwhite.data.model.InstalledApp
 import com.devriez.blackwhite.data.model.SystemUsageSnapshot
@@ -20,14 +18,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
-private val BASELINE_LOOKBACK_DAYS = 30L
-private const val TEST_FACEBOOK_PACKAGE = "com.facebook.katana"
-private const val TEST_INSTAGRAM_PACKAGE = "com.instagram.android"
-private const val TEST_YOUTUBE_PACKAGE = "com.google.android.youtube"
-private const val TEST_DUOCARDS_PACKAGE = "com.duocards.app"
-private const val TEST_TELEGRAM_PACKAGE = "org.telegram.messenger"
-private const val TEST_TWITTER_PACKAGE = "com.twitter.android"
-
+internal const val BASELINE_LOOKBACK_DAYS = 30L
 private val RecommendedAppPackages = listOf(
     "com.google.android.youtube",
     "com.instagram.android",
@@ -69,23 +60,14 @@ fun Context.loadLaunchableApps(): List<InstalledApp> {
         .sortedBy { it.label.lowercase() }
 }
 
-fun List<InstalledApp>.sortedForSelection(selectedPackages: Set<String>): List<InstalledApp> {
-    return sortedWith(
-        compareByDescending<InstalledApp> { selectedPackages.contains(it.packageName) }
-            .thenBy { it.label.lowercase() }
-    )
-}
-
 fun List<InstalledApp>.recommendedForSelection(): List<InstalledApp> {
     val recommendedPackages = RecommendedAppPackages.toSet()
     return filter { it.packageName in recommendedPackages }
         .sortedBy { it.label.lowercase() }
 }
 
-fun List<InstalledApp>.alphabeticalExcept(excludedPackages: Set<String>): List<InstalledApp> {
-    return filterNot { it.packageName in excludedPackages }
-        .sortedBy { it.label.lowercase() }
-}
+fun List<InstalledApp>.alphabeticalExcept(excludedPackages: Set<String>): List<InstalledApp> = filterNot { it.packageName in excludedPackages }
+    .sortedBy { it.label.lowercase() }
 
 fun String.isSystemAppPackage(): Boolean {
     val lower = lowercase()
@@ -143,29 +125,25 @@ fun Context.loadSystemUsageSnapshot(): SystemUsageSnapshot {
         .atStartOfDay(ZoneId.systemDefault())
         .toInstant()
         .toEpochMilli()
-    val dailyUsage = usageStatsManager.queryForegroundUsageByEventsDaily(start, now)
+    val sessions = usageStatsManager.querySessions(start, now)
+    val dailyUsage = sessions.dailyTotals(ZoneId.systemDefault())
     val beforeInstallDailyUsage = usageStatsManager.queryDailyUsageStats(beforeInstallStart, installDayStart)
     val usage = dailyUsage.totalUsageByPackage()
     val beforeInstallUsage = beforeInstallDailyUsage.totalUsageByPackage()
-    val todayUsage = usageStatsManager.queryForegroundUsageByEvents(todayStart, now)
-    val todayIntervals = usageStatsManager.queryTodayAppIntervals(todayStart, now)
+    val todayIntervals = sessions.filter { it.endMillis > todayStart }.map {
+        it.copy(startMillis = maxOf(it.startMillis, todayStart))
+    }
     return SystemUsageSnapshot(
         last7Days = usage,
         last7DaysDaily = dailyUsage,
         beforeInstallUsage = beforeInstallUsage,
         beforeInstallDailyUsage = beforeInstallDailyUsage,
-        today = todayUsage,
-        todayIntervals = todayIntervals,
+        today = todayIntervals.groupBy { it.packageName }.mapValues { (_, sessions) ->
+            sessions.sumOf { it.endMillis - it.startMillis }
+        },
+        todayIntervals = todayIntervals.filter { it.endMillis - it.startMillis >= 3_000L },
         appInstallEpochDay = installEpochDay
     )
-}
-
-fun Map<Long, Map<String, Long>>.totalUsageByPackage(): Map<String, Long> {
-    return values
-        .flatMap { it.entries }
-        .groupBy { it.key }
-        .mapValues { entry -> entry.value.sumOf { it.value } }
-        .filterValues { it > 0L }
 }
 
 fun UsageStatsManager.queryDailyUsageStats(
@@ -186,21 +164,19 @@ fun UsageStatsManager.queryDailyUsageStats(
         .filterKeys { it in startDay until endDayExclusive }
 }
 
-fun List<UsageStats>.toDailyUsageByPackage(): Map<Long, Map<String, Long>> {
-    return groupBy { usageStat ->
-        Instant.ofEpochMilli(usageStat.firstTimeStamp)
-            .atZone(ZoneId.systemDefault())
-            .toLocalDate()
-            .toEpochDay()
-    }
-        .mapValues { dayEntry ->
-            dayEntry.value
-                .groupBy { it.packageName }
-                .mapValues { packageEntry -> packageEntry.value.sumOf { it.totalTimeInForeground } }
-                .filterValues { it > 0L }
-        }
-        .filterValues { it.isNotEmpty() }
+fun List<UsageStats>.toDailyUsageByPackage(): Map<Long, Map<String, Long>> = groupBy { usageStat ->
+    Instant.ofEpochMilli(usageStat.firstTimeStamp)
+        .atZone(ZoneId.systemDefault())
+        .toLocalDate()
+        .toEpochDay()
 }
+    .mapValues { dayEntry ->
+        dayEntry.value
+            .groupBy { it.packageName }
+            .mapValues { packageEntry -> packageEntry.value.sumOf { it.totalTimeInForeground } }
+            .filterValues { it > 0L }
+    }
+    .filterValues { it.isNotEmpty() }
 
 fun Context.appInstallEpochDay(): Long {
     val firstInstallTime = runCatching {
@@ -212,52 +188,10 @@ fun Context.appInstallEpochDay(): Long {
         .toEpochDay()
 }
 
-fun UsageStatsManager.queryForegroundUsageByEvents(startMillis: Long, endMillis: Long): Map<String, Long> {
-    val events = queryEvents(startMillis, endMillis)
-    val event = UsageEvents.Event()
-    val totals = mutableMapOf<String, Long>()
-    var foregroundPackageName: String? = null
-    var foregroundStartedAt = 0L
-
-    fun closeForeground(atMillis: Long) {
-        val packageName = foregroundPackageName ?: return
-        val duration = (atMillis.coerceAtMost(endMillis) - foregroundStartedAt).coerceAtLeast(0L)
-        if (duration > 0L) {
-            totals[packageName] = (totals[packageName] ?: 0L) + duration
-        }
-        foregroundPackageName = null
-        foregroundStartedAt = 0L
-    }
-
-    while (events.hasNextEvent()) {
-        events.getNextEvent(event)
-        val packageName = event.packageName ?: continue
-        val eventTime = event.timeStamp.coerceIn(startMillis, endMillis)
-        when (event.eventType) {
-            UsageEvents.Event.ACTIVITY_RESUMED,
-            UsageEvents.Event.MOVE_TO_FOREGROUND -> {
-                if (foregroundPackageName != packageName) {
-                    closeForeground(eventTime)
-                    foregroundPackageName = packageName
-                    foregroundStartedAt = eventTime
-                }
-            }
-
-            UsageEvents.Event.ACTIVITY_PAUSED,
-            UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-                if (foregroundPackageName == packageName) {
-                    closeForeground(eventTime)
-                }
-            }
-        }
-    }
-
-    closeForeground(endMillis)
-    return totals.filterValues { it > 0L }
-}
-
-fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long): List<AppUsageInterval> {
-    val events = queryEvents(startMillis, endMillis)
+// MOVE_TO_* are the API 26 names for the same event values as ACTIVITY_RESUMED/PAUSED.
+@Suppress("DEPRECATION")
+private fun UsageStatsManager.querySessions(startMillis: Long, endMillis: Long): List<AppUsageInterval> {
+    val events = queryEvents(startMillis, endMillis) ?: return emptyList()
     val event = UsageEvents.Event()
     val intervals = mutableListOf<AppUsageInterval>()
     var foregroundPackageName: String? = null
@@ -267,7 +201,7 @@ fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long)
         val packageName = foregroundPackageName ?: return
         val start = foregroundStartedAt.coerceAtLeast(startMillis)
         val end = atMillis.coerceAtMost(endMillis)
-        if (end - start >= 3_000L) {
+        if (end > start) {
             intervals.add(AppUsageInterval(packageName, start, end))
         }
         foregroundPackageName = null
@@ -279,7 +213,6 @@ fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long)
         val packageName = event.packageName ?: continue
         val eventTime = event.timeStamp.coerceIn(startMillis, endMillis)
         when (event.eventType) {
-            UsageEvents.Event.ACTIVITY_RESUMED,
             UsageEvents.Event.MOVE_TO_FOREGROUND -> {
                 if (foregroundPackageName != packageName) {
                     closeForeground(eventTime)
@@ -288,7 +221,6 @@ fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long)
                 }
             }
 
-            UsageEvents.Event.ACTIVITY_PAUSED,
             UsageEvents.Event.MOVE_TO_BACKGROUND -> {
                 if (foregroundPackageName == packageName) {
                     closeForeground(eventTime)
@@ -299,260 +231,4 @@ fun UsageStatsManager.queryTodayAppIntervals(startMillis: Long, endMillis: Long)
 
     closeForeground(endMillis)
     return intervals
-}
-
-fun UsageStatsManager.queryForegroundUsageByEventsDaily(
-    startMillis: Long,
-    endMillis: Long
-): Map<Long, Map<String, Long>> {
-    val events = queryEvents(startMillis, endMillis)
-    val event = UsageEvents.Event()
-    val totals = mutableMapOf<Long, MutableMap<String, Long>>()
-    var foregroundPackageName: String? = null
-    var foregroundStartedAt = 0L
-
-    fun addDuration(packageName: String, fromMillis: Long, toMillis: Long) {
-        var from = fromMillis.coerceAtLeast(startMillis)
-        val to = toMillis.coerceAtMost(endMillis)
-        while (from < to) {
-            val fromDate = Instant.ofEpochMilli(from).atZone(ZoneId.systemDefault()).toLocalDate()
-            val nextDayStart = fromDate.plusDays(1)
-                .atStartOfDay(ZoneId.systemDefault())
-                .toInstant()
-                .toEpochMilli()
-            val chunkEnd = minOf(to, nextDayStart)
-            val duration = (chunkEnd - from).coerceAtLeast(0L)
-            if (duration > 0L) {
-                val day = fromDate.toEpochDay()
-                val dayTotals = totals.getOrPut(day) { mutableMapOf() }
-                dayTotals[packageName] = (dayTotals[packageName] ?: 0L) + duration
-            }
-            from = chunkEnd
-        }
-    }
-
-    fun closeForeground(atMillis: Long) {
-        val packageName = foregroundPackageName ?: return
-        addDuration(packageName, foregroundStartedAt, atMillis)
-        foregroundPackageName = null
-        foregroundStartedAt = 0L
-    }
-
-    while (events.hasNextEvent()) {
-        events.getNextEvent(event)
-        val packageName = event.packageName ?: continue
-        val eventTime = event.timeStamp.coerceIn(startMillis, endMillis)
-        when (event.eventType) {
-            UsageEvents.Event.ACTIVITY_RESUMED,
-            UsageEvents.Event.MOVE_TO_FOREGROUND -> {
-                if (foregroundPackageName != packageName) {
-                    closeForeground(eventTime)
-                    foregroundPackageName = packageName
-                    foregroundStartedAt = eventTime
-                }
-            }
-
-            UsageEvents.Event.ACTIVITY_PAUSED,
-            UsageEvents.Event.MOVE_TO_BACKGROUND -> {
-                if (foregroundPackageName == packageName) {
-                    closeForeground(eventTime)
-                }
-            }
-        }
-    }
-
-    closeForeground(endMillis)
-    return totals
-        .mapValues { dayEntry -> dayEntry.value.filterValues { it > 0L } }
-        .filterValues { it.isNotEmpty() }
-}
-
-fun averageUsageOnMeasuredDays(
-    selectedPackages: Set<String>,
-    dailyUsage: Map<Long, Map<String, Long>>,
-    totalUsage: Map<String, Long>
-): Long {
-    if (selectedPackages.isEmpty()) return 0L
-    val dailyTotals = dailyUsage.values.map { dayUsage ->
-        selectedPackages.sumOf { dayUsage[it] ?: 0L }
-    }
-    val measuredDays = dailyTotals.filter { it > 0L }
-    if (measuredDays.isNotEmpty()) {
-        return measuredDays.sum() / measuredDays.size
-    }
-    return selectedPackages.sumOf { totalUsage[it] ?: 0L } / BASELINE_LOOKBACK_DAYS
-}
-
-fun averageUsageOnDays(
-    selectedPackages: Set<String>,
-    dailyUsage: Map<Long, Map<String, Long>>,
-    totalUsage: Map<String, Long>,
-    days: List<Long>
-): Long {
-    if (selectedPackages.isEmpty()) return 0L
-    if (days.isEmpty()) {
-        return averageUsageOnMeasuredDays(selectedPackages, dailyUsage, totalUsage)
-    }
-    return days.sumOf { day ->
-        selectedPackages.sumOf { packageName -> dailyUsage[day]?.get(packageName) ?: 0L }
-    } / days.size
-}
-
-fun measuredUsageEpochDays(
-    selectedPackages: Set<String>,
-    dailyUsage: Map<Long, Map<String, Long>>
-): List<Long> {
-    if (selectedPackages.isEmpty()) return emptyList()
-    return dailyUsage
-        .filterValues { dayUsage -> selectedPackages.sumOf { dayUsage[it] ?: 0L } > 0L }
-        .keys
-        .sorted()
-}
-
-fun measuredUsageDays(
-    selectedPackages: Set<String>,
-    dailyUsage: Map<Long, Map<String, Long>>
-): Int {
-    return measuredUsageEpochDays(selectedPackages, dailyUsage).size
-}
-
-fun bestBaselineDailyUsage(
-    selectedPackages: Set<String>,
-    storedDailyUsage: Map<Long, Map<String, Long>>,
-    liveDailyUsage: Map<Long, Map<String, Long>>
-): Map<Long, Map<String, Long>> {
-    if (storedDailyUsage.isEmpty()) return liveDailyUsage
-    if (liveDailyUsage.isEmpty()) return storedDailyUsage
-    val liveMeasuredDays = measuredUsageDays(selectedPackages, liveDailyUsage)
-    val storedMeasuredDays = measuredUsageDays(selectedPackages, storedDailyUsage)
-    return if (liveMeasuredDays > storedMeasuredDays) liveDailyUsage else storedDailyUsage
-}
-
-data class CompletedUsage(val days: Int, val totals: Map<String, Long>) {
-    fun average(packageName: String): Long = (totals[packageName] ?: 0L) / days.coerceAtLeast(1)
-}
-
-fun completedUsage(
-    selectedPackages: Set<String>,
-    dailyUsage: Map<Long, Map<String, Long>>,
-    installDay: Long,
-    today: Long,
-    archivedDays: Int,
-    archivedUsage: Map<String, Long>
-): CompletedUsage {
-    // Missing days are unknown. A measured day without a selected app counts as zero.
-    val completed = dailyUsage.filter { (day, apps) ->
-        day > installDay && day < today && apps.isNotEmpty()
-    }
-    val totals = selectedPackages.associateWith { pkg ->
-        (archivedUsage[pkg] ?: 0L) + completed.values.sumOf { it[pkg] ?: 0L }
-    }
-    return CompletedUsage(completed.size + archivedDays, totals)
-}
-
-fun BlackWhiteSettings.withTestStatsSelection(): BlackWhiteSettings {
-    return copy(
-        isPro = true,
-        selectedPackages = setOf(
-            TEST_FACEBOOK_PACKAGE,
-            TEST_INSTAGRAM_PACKAGE,
-            TEST_YOUTUBE_PACKAGE
-        )
-    )
-}
-
-fun buildTestUsageSnapshot(): SystemUsageSnapshot {
-    val today = LocalDate.now().toEpochDay()
-    val installDay = today - 6L
-    val beforeInstallDaily = ((BASELINE_LOOKBACK_DAYS + 6L) downTo 7L).associate { daysAgo ->
-        val day = today - daysAgo
-        day to mapOf(
-            TEST_FACEBOOK_PACKAGE to testMinutes(day, weekday = 50, weekend = 95),
-            TEST_INSTAGRAM_PACKAGE to testMinutes(day, weekday = 105, weekend = 155),
-            TEST_YOUTUBE_PACKAGE to testMinutes(day, weekday = 85, weekend = 145),
-            TEST_DUOCARDS_PACKAGE to testMinutes(day, weekday = 42, weekend = 55),
-            TEST_TELEGRAM_PACKAGE to testMinutes(day, weekday = 38, weekend = 50),
-            TEST_TWITTER_PACKAGE to testMinutes(day, weekday = 28, weekend = 65)
-        )
-    }
-    val scrollLessDaily = (6L downTo 1L).associate { daysAgo ->
-        val day = today - daysAgo
-        day to mapOf(
-            TEST_FACEBOOK_PACKAGE to testMinutes(day, weekday = 28, weekend = 58),
-            TEST_INSTAGRAM_PACKAGE to testMinutes(day, weekday = 62, weekend = 100),
-            TEST_YOUTUBE_PACKAGE to testMinutes(day, weekday = 55, weekend = 92),
-            TEST_DUOCARDS_PACKAGE to testMinutes(day, weekday = 40, weekend = 52),
-            TEST_TELEGRAM_PACKAGE to testMinutes(day, weekday = 34, weekend = 44),
-            TEST_TWITTER_PACKAGE to testMinutes(day, weekday = 15, weekend = 32)
-        )
-    }
-    val todayUsage = mapOf(
-        TEST_FACEBOOK_PACKAGE to TimeUnit.MINUTES.toMillis(18),
-        TEST_INSTAGRAM_PACKAGE to TimeUnit.MINUTES.toMillis(41),
-        TEST_YOUTUBE_PACKAGE to TimeUnit.MINUTES.toMillis(36),
-        TEST_DUOCARDS_PACKAGE to TimeUnit.MINUTES.toMillis(31),
-        TEST_TELEGRAM_PACKAGE to TimeUnit.MINUTES.toMillis(22),
-        TEST_TWITTER_PACKAGE to TimeUnit.MINUTES.toMillis(9)
-    )
-    val todayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-    val demoIntervals = listOf(
-        AppUsageInterval(TEST_YOUTUBE_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(10) + TimeUnit.MINUTES.toMillis(15), todayStart + TimeUnit.HOURS.toMillis(10) + TimeUnit.MINUTES.toMillis(51)),
-        AppUsageInterval(TEST_INSTAGRAM_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(14) + TimeUnit.MINUTES.toMillis(20), todayStart + TimeUnit.HOURS.toMillis(15) + TimeUnit.MINUTES.toMillis(0)),
-        AppUsageInterval(TEST_FACEBOOK_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(18) + TimeUnit.MINUTES.toMillis(10), todayStart + TimeUnit.HOURS.toMillis(18) + TimeUnit.MINUTES.toMillis(28)),
-        AppUsageInterval(TEST_INSTAGRAM_PACKAGE, todayStart + TimeUnit.HOURS.toMillis(21) + TimeUnit.MINUTES.toMillis(5), todayStart + TimeUnit.HOURS.toMillis(21) + TimeUnit.MINUTES.toMillis(46))
-    )
-    return SystemUsageSnapshot(
-        last7Days = scrollLessDaily.totalUsageByPackage(),
-        last7DaysDaily = scrollLessDaily,
-        beforeInstallUsage = beforeInstallDaily.totalUsageByPackage(),
-        beforeInstallDailyUsage = beforeInstallDaily,
-        today = todayUsage,
-        todayIntervals = demoIntervals,
-        appInstallEpochDay = installDay
-    )
-}
-
-fun buildTestBreakHistory(): Map<Long, DailyBreakStats> {
-    val today = LocalDate.now().toEpochDay()
-    return mapOf(
-        today - 6L to DailyBreakStats(pauseCount = 1, allowedAppCount = 0),
-        today - 5L to DailyBreakStats(pauseCount = 2, allowedAppCount = 1),
-        today - 4L to DailyBreakStats(pauseCount = 1, allowedAppCount = 0),
-        today - 3L to DailyBreakStats(pauseCount = 3, allowedAppCount = 1),
-        today - 2L to DailyBreakStats(pauseCount = 1, allowedAppCount = 0),
-        today - 1L to DailyBreakStats(pauseCount = 2, allowedAppCount = 1)
-    )
-}
-
-private fun testMinutes(epochDay: Long, weekday: Long, weekend: Long): Long {
-    val isWeekend = LocalDate.ofEpochDay(epochDay).dayOfWeek.value >= 6
-    val minutes = if (isWeekend) weekend else weekday
-    return TimeUnit.MINUTES.toMillis(minutes)
-}
-
-fun Map<String, Long>.maxMergedWith(other: Map<String, Long>): Map<String, Long> {
-    if (isEmpty()) return other
-    if (other.isEmpty()) return this
-    return (keys + other.keys).associateWith { key ->
-        maxOf(this[key] ?: 0L, other[key] ?: 0L)
-    }.filterValues { it > 0L }
-}
-
-fun Map<String, Long>.withFallback(fallback: Map<String, Long>): Map<String, Long> {
-    if (isEmpty()) return fallback
-    if (fallback.isEmpty()) return this
-    return (keys + fallback.keys).associateWith { key ->
-        val storedValue = this[key] ?: 0L
-        if (storedValue > 0L) storedValue else fallback[key] ?: 0L
-    }.filterValues { it > 0L }
-}
-
-fun Map<Long, Map<String, Long>>.withDailyFallback(
-    fallback: Map<Long, Map<String, Long>>
-): Map<Long, Map<String, Long>> {
-    if (isEmpty()) return fallback
-    if (fallback.isEmpty()) return this
-    return (keys + fallback.keys).associateWith { day ->
-        (this[day].orEmpty()).withFallback(fallback[day].orEmpty())
-    }.filterValues { it.isNotEmpty() }
 }

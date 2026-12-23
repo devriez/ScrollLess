@@ -1,13 +1,12 @@
 package com.devriez.blackwhite.ui.home
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,36 +14,37 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
+import com.devriez.blackwhite.domain.BlackWhiteSettings
 import com.devriez.blackwhite.ui.components.HeroButtonContent
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import com.devriez.blackwhite.util.remainingLabel
 
 @Composable
@@ -190,10 +190,7 @@ fun HeroCard(
     }
 }
 
-private fun BlackWhiteSettings.pauseRemainingLabel(nowMillis: Long): String {
-    return pausedUntilMillis.remainingLabel(nowMillis)
-}
-
+private fun BlackWhiteSettings.pauseRemainingLabel(nowMillis: Long): String = pausedUntilMillis.remainingLabel(nowMillis)
 
 @Composable
 private fun HorizonMark(active: Boolean, modifier: Modifier = Modifier) {
@@ -220,30 +217,54 @@ private fun HorizonMark(active: Boolean, modifier: Modifier = Modifier) {
             clipPath(outline) {
                 val center = Offset(50f, 66f)
                 drawCircle(
-                    Brush.radialGradient(listOf(shade(0xFFC9C9C9, 0xFF646464),
-                        shade(0xFF969696, 0xFF333333)), center, 65f),
-                    50f, Offset(50f, 50f)
+                    Brush.radialGradient(
+                        listOf(
+                            shade(0xFFC9C9C9, 0xFF646464),
+                            shade(0xFF969696, 0xFF333333)
+                        ),
+                        center,
+                        65f
+                    ),
+                    50f,
+                    Offset(50f, 50f)
                 )
                 clipRect(50f, 0f, 100f, 100f) {
                     drawCircle(
-                        Brush.radialGradient(listOf(shade(0xFFAADE82, 0xFF704074),
-                            shade(0xFF459659, 0xFF371E45)), center, 65f),
-                        50f, Offset(50f, 50f)
+                        Brush.radialGradient(
+                            listOf(
+                                shade(0xFFAADE82, 0xFF704074),
+                                shade(0xFF459659, 0xFF371E45)
+                            ),
+                            center,
+                            65f
+                        ),
+                        50f,
+                        Offset(50f, 50f)
                     )
                     val orb = Offset(73f, height)
                     val glow = shade(0xFFFFDC45, 0xFFFF7338)
-                    drawCircle(Brush.radialGradient(
-                        0.38f to glow.copy(alpha = 0.72f),
-                        0.56f to glow.copy(alpha = 0.35f),
-                        1f to glow.copy(alpha = 0f),
-                        center = orb, radius = 23f
-                    ), 23f, orb)
-                    drawCircle(Brush.verticalGradient(
-                        0f to shade(0xFFFFF3A3, 0xFF942F25),
-                        0.6f to shade(0xFFFFD81A, 0xFFD4512A),
-                        1f to shade(0xFFFFE941, 0xFFFFBC67),
-                        startY = height - 10f, endY = height + 10f
-                    ), 10f, orb)
+                    drawCircle(
+                        Brush.radialGradient(
+                            0.38f to glow.copy(alpha = 0.72f),
+                            0.56f to glow.copy(alpha = 0.35f),
+                            1f to glow.copy(alpha = 0f),
+                            center = orb,
+                            radius = 23f
+                        ),
+                        23f,
+                        orb
+                    )
+                    drawCircle(
+                        Brush.verticalGradient(
+                            0f to shade(0xFFFFF3A3, 0xFF942F25),
+                            0.6f to shade(0xFFFFD81A, 0xFFD4512A),
+                            1f to shade(0xFFFFE941, 0xFFFFBC67),
+                            startY = height - 10f,
+                            endY = height + 10f
+                        ),
+                        10f,
+                        orb
+                    )
                 }
                 val horizon = Path().apply {
                     moveTo(0f, 72f)

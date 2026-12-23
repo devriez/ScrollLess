@@ -1,18 +1,8 @@
 package com.devriez.blackwhite.ui.color
 
-import androidx.compose.material3.Slider
-import androidx.compose.material3.IconButton
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import com.devriez.blackwhite.MAX_FADE_SECONDS
-import com.devriez.blackwhite.fadeLabel
-import com.devriez.blackwhite.filterAlpha
-import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,8 +15,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,12 +31,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.QuickFilterStyle
+import com.devriez.blackwhite.domain.BlackWhiteSettings
+import com.devriez.blackwhite.domain.MAX_FADE_SECONDS
+import com.devriez.blackwhite.domain.QuickFilterStyle
+import com.devriez.blackwhite.domain.fadeLabel
+import com.devriez.blackwhite.domain.filterAlpha
 import com.devriez.blackwhite.ui.components.SectionCard
 import com.devriez.blackwhite.util.overlayColor
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -185,7 +184,8 @@ internal fun FadeDurationCard(fadeSeconds: Int, onFadeChange: (Int) -> Unit) {
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = { adjust(-1) }, enabled = seconds > 1,
+                onClick = { adjust(-1) },
+                enabled = seconds > 1,
                 modifier = Modifier.semantics { contentDescription = "Уменьшить на секунду" }
             ) { Text("−") }
             Slider(
@@ -199,7 +199,8 @@ internal fun FadeDurationCard(fadeSeconds: Int, onFadeChange: (Int) -> Unit) {
                 }
             )
             IconButton(
-                onClick = { adjust(1) }, enabled = seconds < MAX_FADE_SECONDS,
+                onClick = { adjust(1) },
+                enabled = seconds < MAX_FADE_SECONDS,
                 modifier = Modifier.semantics { contentDescription = "Увеличить на секунду" }
             ) { Text("+") }
         }

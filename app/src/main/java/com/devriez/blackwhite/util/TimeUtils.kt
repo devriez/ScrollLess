@@ -1,9 +1,8 @@
 package com.devriez.blackwhite.util
 
 import androidx.compose.ui.graphics.Color
-import com.devriez.blackwhite.DaySchedule
-import com.devriez.blackwhite.QuickFilterStyle
-import java.time.LocalDate
+import com.devriez.blackwhite.domain.DaySchedule
+import com.devriez.blackwhite.domain.QuickFilterStyle
 
 fun formatTime(hour: Int, minute: Int): String {
     val h = hour.coerceIn(0, 23).toString()
@@ -11,9 +10,7 @@ fun formatTime(hour: Int, minute: Int): String {
     return "$h:$m"
 }
 
-fun DaySchedule.shortRange(): String {
-    return "${formatTime(startHour, startMinute)} – ${formatTime(endHour, endMinute)}"
-}
+fun DaySchedule.shortRange(): String = "${formatTime(startHour, startMinute)} – ${formatTime(endHour, endMinute)}"
 
 fun Long.remainingLabel(nowMillis: Long, maxRemainingMillis: Long? = null): String {
     val remainingMillis = (this - nowMillis).coerceAtLeast(0L)
@@ -21,7 +18,7 @@ fun Long.remainingLabel(nowMillis: Long, maxRemainingMillis: Long? = null): Stri
     val remainingSeconds = (cappedRemainingMillis + 999L) / 1_000L
     val minutes = remainingSeconds / 60L
     val seconds = remainingSeconds % 60L
-    return "${minutes}:${seconds.toString().padStart(2, '0')}"
+    return "$minutes:${seconds.toString().padStart(2, '0')}"
 }
 
 fun Long.formatDuration(): String {
@@ -58,25 +55,9 @@ fun formatOpensCount(count: Int): String {
     }
 }
 
-fun Long.shortDayLabel(): String {
-    return when (LocalDate.ofEpochDay(this).dayOfWeek.value) {
-        1 -> "Пн"
-        2 -> "Вт"
-        3 -> "Ср"
-        4 -> "Чт"
-        5 -> "Пт"
-        6 -> "Сб"
-        else -> "Вс"
-    }
-}
+fun Long.toDisplayedMinuteMillis(): Long = (this / 60_000L).coerceAtLeast(0L) * 60_000L
 
-fun Long.toDisplayedMinuteMillis(): Long {
-    return (this / 60_000L).coerceAtLeast(0L) * 60_000L
-}
-
-fun QuickFilterStyle.overlayColor(): Color {
-    return when (this) {
-        QuickFilterStyle.Light -> Color(166, 166, 166, 220)
-        QuickFilterStyle.Dark -> Color(24, 24, 24, 205)
-    }
+fun QuickFilterStyle.overlayColor(): Color = when (this) {
+    QuickFilterStyle.Light -> Color(166, 166, 166, 220)
+    QuickFilterStyle.Dark -> Color(24, 24, 24, 205)
 }

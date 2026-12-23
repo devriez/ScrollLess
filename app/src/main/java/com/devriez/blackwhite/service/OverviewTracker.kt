@@ -1,4 +1,4 @@
-package com.devriez.blackwhite
+package com.devriez.blackwhite.service
 
 /** Only a transition from a protected app can start a grace period. */
 internal class OverviewTracker {
@@ -34,11 +34,14 @@ internal class OverviewTracker {
     fun remaining(now: Long): Long = enteredAt?.let { (it + 5_000L - now).coerceAtLeast(0L) } ?: 0L
 }
 
-internal fun isOverviewHost(pkg: String, home: String?): Boolean =
-    pkg == home || pkg.contains("launcher", ignoreCase = true) ||
-        pkg == "com.android.systemui" || pkg == "com.miui.home" ||
-        pkg == "com.oplus.quickstep" || pkg == "com.android.quickstep" ||
-        pkg == "com.huawei.android.launcher" || pkg == "com.sec.android.app.launcher"
+internal fun isOverviewHost(pkg: String, home: String?): Boolean = pkg == home ||
+    pkg.contains("launcher", ignoreCase = true) ||
+    pkg == "com.android.systemui" ||
+    pkg == "com.miui.home" ||
+    pkg == "com.oplus.quickstep" ||
+    pkg == "com.android.quickstep" ||
+    pkg == "com.huawei.android.launcher" ||
+    pkg == "com.sec.android.app.launcher"
 
 internal class OverviewSignals {
     private var activity = false

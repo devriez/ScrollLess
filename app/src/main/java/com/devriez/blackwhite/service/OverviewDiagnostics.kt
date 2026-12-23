@@ -1,8 +1,8 @@
-package com.devriez.blackwhite
+package com.devriez.blackwhite.service
 
-import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Opt-in, in-memory only. Do not retain node text or app content. */
 internal object OverviewDiagnostics {

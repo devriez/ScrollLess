@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
+import com.devriez.blackwhite.domain.BlackWhiteSettings
 import com.devriez.blackwhite.util.CompletedUsage
 import com.devriez.blackwhite.util.averageUsageOnDays
 import com.devriez.blackwhite.util.formatDuration

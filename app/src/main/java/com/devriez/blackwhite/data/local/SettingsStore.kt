@@ -1,168 +1,36 @@
-package com.devriez.blackwhite
+package com.devriez.blackwhite.data.local
 
 import android.content.Context
-import com.devriez.blackwhite.util.appInstallEpochDay
-import com.devriez.blackwhite.util.withDailyFallback
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.devriez.blackwhite.BuildConfig
+import com.devriez.blackwhite.domain.BlackWhiteSettings
+import com.devriez.blackwhite.domain.DEFAULT_FADE_SECONDS
+import com.devriez.blackwhite.domain.DailyBreakStats
+import com.devriez.blackwhite.domain.DaySchedule
+import com.devriez.blackwhite.domain.MAX_FADE_SECONDS
+import com.devriez.blackwhite.domain.PauseInterval
+import com.devriez.blackwhite.domain.QuickFilterStyle
+import com.devriez.blackwhite.util.appInstallEpochDay
+import com.devriez.blackwhite.util.totalUsageByPackage
+import com.devriez.blackwhite.util.withDailyFallback
+import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import org.json.JSONObject
 import org.json.JSONArray
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "blackwhite_settings")
-
-enum class FilterMode {
-    Quick,
-    Full
-}
-
-enum class QuickFilterStyle {
-    Light,
-    Dark
-}
-
-data class DaySchedule(
-    val startHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
-    val startMinute: Int = 0,
-    val endHour: Int = BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR,
-    val endMinute: Int = 0
-)
-
-data class PauseInterval(
-    val isLongPause: Boolean,
-    val startMillis: Long,
-    val endMillis: Long,
-    val packageName: String = ""
-)
-
-data class DailyBreakStats(
-    val pauseCount: Int = 0,
-    val allowedAppCount: Int = 0
-)
-
-data class BlackWhiteSettings(
-    val selectedPackages: Set<String> = emptySet(),
-    val filterMode: FilterMode = FilterMode.Quick,
-    val isPro: Boolean = false,
-    val isAppEnabled: Boolean = true,
-    val appDisabledDateEpochDay: Long = 0L,
-    val scheduleOverrideDateEpochDay: Long = 0L,
-    val quickOverlayAlpha: Int = DEFAULT_QUICK_OVERLAY_ALPHA,
-    val fadeSeconds: Int = DEFAULT_FADE_SECONDS,
-    val quickFilterStyle: QuickFilterStyle = QuickFilterStyle.Dark,
-    val pausedUntilMillis: Long = 0L,
-    val pauseCountDateEpochDay: Long = 0L,
-    val pauseCountToday: Int = 0,
-    val pauseTimeTodayMillis: Long = 0L,
-    val allowedPackageName: String = "",
-    val allowedUntilMillis: Long = 0L,
-    val allowedAppDateEpochDay: Long = 0L,
-    val allowedAppCountToday: Int = 0,
-    val todayPauseIntervals: List<PauseInterval> = emptyList(),
-    val activeSelectedPackageName: String = "",
-    val breakHistory: Map<Long, DailyBreakStats> = emptyMap(),
-    val scheduleEnabled: Boolean = false,
-    val scheduleStartHour: Int = DEFAULT_SCHEDULE_START_HOUR,
-    val scheduleEndHour: Int = DEFAULT_SCHEDULE_END_HOUR,
-    val daySchedules: Map<Int, DaySchedule> = defaultDaySchedules(),
-    val usageDateEpochDay: Long = LocalDate.now().toEpochDay(),
-    val usageToday: Map<String, Long> = emptyMap(),
-    val usageYesterday: Map<String, Long> = emptyMap(),
-    val baselineUsage: Map<String, Long> = emptyMap(),
-    val baselineDailyUsage: Map<Long, Map<String, Long>> = emptyMap(),
-    val baselineVersion: Int = CURRENT_BASELINE_VERSION,
-    val archivedUsage: Map<String, Long> = emptyMap(),
-    val archivedDays: Int = 0,
-    val usageHistory: Map<Long, Map<String, Long>> = emptyMap(),
-    val protectionDateEpochDay: Long = LocalDate.now().toEpochDay(),
-    val protectionTodayMillis: Long = 0L,
-    val introDismissed: Boolean = false,
-    val firstLaunchPreview: Boolean = false,
-    val testStatsEnabled: Boolean = false,
-    val demoRampUntilMillis: Long = 0L,
-    val debugStatus: String = ""
-) {
-    fun canSelectMore(packageName: String): Boolean {
-        return isPro || selectedPackages.contains(packageName) || selectedPackages.size < FREE_APP_LIMIT
-    }
-
-    fun isPaused(nowMillis: Long = System.currentTimeMillis()): Boolean {
-        return pausedUntilMillis > nowMillis
-    }
-
-    fun isPackageAllowed(packageName: String?, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        return packageName != null &&
-            packageName == allowedPackageName &&
-            allowedUntilMillis > nowMillis
-    }
-
-    fun canAllowOneAppToday(): Boolean {
-        return allowedAppCountToday < DAILY_ALLOWED_APP_LIMIT
-    }
-
-    fun canPauseToday(): Boolean {
-        return pauseCountToday < DAILY_PAUSE_LIMIT
-    }
-
-    fun remainingPausesToday(): Int {
-        return (DAILY_PAUSE_LIMIT - pauseCountToday).coerceAtLeast(0)
-    }
-
-    fun isWithinSchedule(
-        time: LocalTime = LocalTime.now(),
-        dayOfWeek: Int = LocalDate.now().dayOfWeek.value
-    ): Boolean {
-        if (!isPro || !scheduleEnabled) return true
-        if (scheduleOverrideDateEpochDay == LocalDate.now().toEpochDay()) return true
-        val daySchedule = daySchedules[dayOfWeek] ?: DaySchedule(scheduleStartHour, 0, scheduleEndHour, 0)
-        val startMinutes = daySchedule.startHour * 60 + daySchedule.startMinute
-        val endMinutes = daySchedule.endHour * 60 + daySchedule.endMinute
-        val currentMinutes = time.hour * 60 + time.minute
-        return if (startMinutes <= endMinutes) {
-            currentMinutes in startMinutes until endMinutes
-        } else {
-            currentMinutes >= startMinutes || currentMinutes < endMinutes
-        }
-    }
-
-    fun isWithinSchedule(hour: Int, dayOfWeek: Int): Boolean {
-        return isWithinSchedule(LocalTime.of(hour.coerceIn(0, 23), 0), dayOfWeek)
-    }
-
-    companion object {
-        const val FREE_APP_LIMIT = 2
-        const val MIN_QUICK_OVERLAY_ALPHA = 204
-        const val MAX_QUICK_OVERLAY_ALPHA = 255
-        const val DEFAULT_QUICK_OVERLAY_ALPHA = 230
-        const val DEFAULT_SCHEDULE_START_HOUR = 9
-        const val DEFAULT_SCHEDULE_END_HOUR = 22
-        const val CURRENT_BASELINE_VERSION = 2
-        const val DAILY_PAUSE_LIMIT = 3
-        const val DAILY_EMERGENCY_PAUSE_LIMIT = 4
-        const val DAILY_ALLOWED_APP_LIMIT = 1
-        const val ONE_APP_ALLOW_MINUTES = 60L
-
-        fun defaultDaySchedules(): Map<Int, DaySchedule> {
-            return (1..7).associateWith { DaySchedule() }
-        }
-    }
-}
 
 class SettingsStore(private val context: Context) {
     private object Keys {
         val selectedPackages = stringSetPreferencesKey("selected_packages")
-        val filterMode = stringPreferencesKey("filter_mode")
         val isPro = booleanPreferencesKey("is_pro")
         val appEnabled = booleanPreferencesKey("app_enabled")
         val appDisabledDate = longPreferencesKey("app_disabled_date")
@@ -218,7 +86,6 @@ class SettingsStore(private val context: Context) {
             .coerceIn(0, 23)
         BlackWhiteSettings(
             selectedPackages = prefs[Keys.selectedPackages].orEmpty(),
-            filterMode = prefs[Keys.filterMode].toFilterMode(),
             isPro = prefs[Keys.isPro] ?: false,
             isAppEnabled = storedAppEnabled || autoEnabledForNewDay,
             appDisabledDateEpochDay = disabledDate,
@@ -257,15 +124,11 @@ class SettingsStore(private val context: Context) {
             protectionDateEpochDay = protectionDate,
             protectionTodayMillis = if (protectionDate == today) prefs[Keys.protectionToday] ?: 0L else 0L,
             introDismissed = prefs[Keys.introDismissed] ?: false,
-            firstLaunchPreview = prefs[Keys.firstLaunchPreview] ?: false,
-            testStatsEnabled = prefs[Keys.testStatsEnabled] ?: false,
+            firstLaunchPreview = BuildConfig.DEBUG && prefs[Keys.firstLaunchPreview] == true,
+            testStatsEnabled = BuildConfig.DEBUG && prefs[Keys.testStatsEnabled] == true,
             demoRampUntilMillis = prefs[Keys.demoRampUntil] ?: 0L,
             debugStatus = prefs[Keys.debugStatus].orEmpty()
         )
-    }
-
-    suspend fun setFilterMode(mode: FilterMode) {
-        context.dataStore.edit { it[Keys.filterMode] = mode.name }
     }
 
     suspend fun setPro(enabled: Boolean) {
@@ -301,7 +164,6 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.firstLaunchBackup] = backup.toString()
                 prefs[Keys.firstLaunchPreview] = true
                 prefs[Keys.selectedPackages] = emptySet()
-                prefs[Keys.filterMode] = FilterMode.Quick.name
                 prefs[Keys.isPro] = false
                 prefs[Keys.appEnabled] = true
                 prefs[Keys.appDisabledDate] = 0L
@@ -373,25 +235,6 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun enableProtectionNow() {
-        context.dataStore.edit {
-            it[Keys.appEnabled] = true
-            it[Keys.appDisabledDate] = 0L
-            it[Keys.scheduleOverrideDate] = LocalDate.now().toEpochDay()
-            it[Keys.pausedUntil] = 0L
-            it[Keys.allowedPackage] = ""
-            it[Keys.allowedUntil] = 0L
-        }
-    }
-
-    suspend fun setQuickOverlayAlpha(alpha: Int) {
-        val safeAlpha = alpha.coerceIn(
-            BlackWhiteSettings.MIN_QUICK_OVERLAY_ALPHA,
-            BlackWhiteSettings.MAX_QUICK_OVERLAY_ALPHA
-        )
-        context.dataStore.edit { it[Keys.quickOverlayAlpha] = safeAlpha }
-    }
-
     suspend fun setFadeSeconds(seconds: Int) {
         context.dataStore.edit { it[Keys.fadeSeconds] = seconds.coerceIn(1, MAX_FADE_SECONDS) }
     }
@@ -402,38 +245,6 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setScheduleEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.scheduleEnabled] = enabled }
-    }
-
-    suspend fun setScheduleStartHour(hour: Int) {
-        context.dataStore.edit { it[Keys.scheduleStartHour] = hour.coerceIn(0, 23) }
-    }
-
-    suspend fun setScheduleEndHour(hour: Int) {
-        context.dataStore.edit { it[Keys.scheduleEndHour] = hour.coerceIn(0, 23) }
-    }
-
-    suspend fun setScheduleForDay(
-        dayOfWeek: Int,
-        startHour: Int,
-        startMinute: Int = 0,
-        endHour: Int,
-        endMinute: Int = 0
-    ) {
-        val safeDay = dayOfWeek.coerceIn(1, 7)
-        context.dataStore.edit { prefs ->
-            val schedules = decodeDaySchedules(
-                prefs[Keys.daySchedules].orEmpty(),
-                prefs[Keys.scheduleStartHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
-                prefs[Keys.scheduleEndHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR
-            ).toMutableMap()
-            schedules[safeDay] = DaySchedule(
-                startHour.coerceIn(0, 23),
-                startMinute.coerceIn(0, 59),
-                endHour.coerceIn(0, 23),
-                endMinute.coerceIn(0, 59)
-            )
-            prefs[Keys.daySchedules] = encodeDaySchedules(schedules)
-        }
     }
 
     suspend fun setScheduleForDays(
@@ -457,23 +268,6 @@ class SettingsStore(private val context: Context) {
                 endMinute.coerceIn(0, 59)
             )
             days.forEach { day -> schedules[day.coerceIn(1, 7)] = schedule }
-            prefs[Keys.daySchedules] = encodeDaySchedules(schedules)
-        }
-    }
-
-    suspend fun copySchedule(sourceDayOfWeek: Int, targetDays: Set<Int>) {
-        if (targetDays.isEmpty()) return
-        val safeSource = sourceDayOfWeek.coerceIn(1, 7)
-        context.dataStore.edit { prefs ->
-            val schedules = decodeDaySchedules(
-                prefs[Keys.daySchedules].orEmpty(),
-                prefs[Keys.scheduleStartHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_START_HOUR,
-                prefs[Keys.scheduleEndHour] ?: BlackWhiteSettings.DEFAULT_SCHEDULE_END_HOUR
-            ).toMutableMap()
-            val source = schedules[safeSource] ?: DaySchedule()
-            targetDays.forEach { day ->
-                schedules[day.coerceIn(1, 7)] = source
-            }
             prefs[Keys.daySchedules] = encodeDaySchedules(schedules)
         }
     }
@@ -587,19 +381,12 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun togglePackage(packageName: String, checked: Boolean, current: BlackWhiteSettings) {
-        if (checked && !current.canSelectMore(packageName)) return
-        val next = current.selectedPackages.toMutableSet()
-        if (checked) {
-            next += packageName
-        } else {
-            next -= packageName
+    suspend fun togglePackage(packageName: String, checked: Boolean) {
+        context.dataStore.edit { prefs ->
+            val selected = prefs[Keys.selectedPackages].orEmpty()
+            if (checked && prefs[Keys.isPro] != true && selected.size >= BlackWhiteSettings.FREE_APP_LIMIT) return@edit
+            prefs[Keys.selectedPackages] = if (checked) selected + packageName else selected - packageName
         }
-        context.dataStore.edit { it[Keys.selectedPackages] = next }
-    }
-
-    suspend fun setDebugStatus(status: String) {
-        context.dataStore.edit { it[Keys.debugStatus] = status.take(800) }
     }
 
     suspend fun saveCompletedUsage(daily: Map<Long, Map<String, Long>>, installDay: Long) {
@@ -681,9 +468,10 @@ class SettingsStore(private val context: Context) {
                 prefs[Keys.baselineDailyUsage].orEmpty()
             }
             val currentDaily = decodeDailyUsageMap(currentDailyText)
-            val shouldReplaceDaily = dailyUsage.isNotEmpty() && (
-                currentDaily.isEmpty() || dailyUsage.size > currentDaily.size
-            )
+            val shouldReplaceDaily = dailyUsage.isNotEmpty() &&
+                (
+                    currentDaily.isEmpty() || dailyUsage.size > currentDaily.size
+                    )
             if (shouldReplaceDaily) {
                 prefs[Keys.baselineDailyUsage] = encodeDailyUsageMap(dailyUsage)
                 prefs[Keys.baselineUsage] = encodeUsageMap(dailyUsage.totalUsageByPackage())
@@ -694,93 +482,12 @@ class SettingsStore(private val context: Context) {
         }
     }
 
-    suspend fun dismissIntro() {
-        context.dataStore.edit { it[Keys.introDismissed] = true }
-    }
-
-    private fun String?.toFilterMode(): FilterMode {
-        return runCatching { FilterMode.valueOf(this ?: FilterMode.Quick.name) }
-            .getOrDefault(FilterMode.Quick)
-    }
-
-    private fun String?.toQuickFilterStyle(): QuickFilterStyle {
-        return runCatching { QuickFilterStyle.valueOf(this ?: QuickFilterStyle.Dark.name) }
-            .getOrDefault(QuickFilterStyle.Dark)
-    }
+    private fun String?.toQuickFilterStyle(): QuickFilterStyle = runCatching { QuickFilterStyle.valueOf(this ?: QuickFilterStyle.Dark.name) }
+        .getOrDefault(QuickFilterStyle.Dark)
 
     companion object {
         private const val MIN_USAGE_SAMPLE_MS = 1_000L
     }
-}
-
-private fun decodeUsageMap(raw: String): Map<String, Long> {
-    if (raw.isBlank()) return emptyMap()
-    return runCatching {
-        val json = JSONObject(raw)
-        json.keys().asSequence().associateWith { key -> json.optLong(key, 0L) }
-    }.getOrDefault(emptyMap())
-}
-
-private fun encodeUsageMap(values: Map<String, Long>): String {
-    val json = JSONObject()
-    values.forEach { (key, value) ->
-        if (value > 0L) json.put(key, value)
-    }
-    return json.toString()
-}
-
-private fun decodeDailyUsageMap(raw: String): Map<Long, Map<String, Long>> {
-    if (raw.isBlank()) return emptyMap()
-    return runCatching {
-        val json = JSONObject(raw)
-        json.keys().asSequence().associate { dayKey ->
-            val apps = json.optJSONObject(dayKey) ?: JSONObject()
-            dayKey.toLong() to apps.keys().asSequence().associateWith { packageName ->
-                apps.optLong(packageName, 0L)
-            }.filterValues { it > 0L }
-        }.filterValues { it.isNotEmpty() }
-    }.getOrDefault(emptyMap())
-}
-
-private fun encodeDailyUsageMap(values: Map<Long, Map<String, Long>>): String {
-    val json = JSONObject()
-    values.forEach { (day, apps) ->
-        val appsJson = JSONObject()
-        apps.forEach { (packageName, duration) ->
-            if (duration > 0L) appsJson.put(packageName, duration)
-        }
-        if (appsJson.length() > 0) json.put(day.toString(), appsJson)
-    }
-    return json.toString()
-}
-
-private fun decodeBreakHistory(raw: String): Map<Long, DailyBreakStats> {
-    if (raw.isBlank()) return emptyMap()
-    return runCatching {
-        val json = JSONObject(raw)
-        json.keys().asSequence().associate { dayKey ->
-            val dayJson = json.optJSONObject(dayKey) ?: JSONObject()
-            dayKey.toLong() to DailyBreakStats(
-                pauseCount = dayJson.optInt("pause", 0),
-                allowedAppCount = dayJson.optInt("allow", 0)
-            )
-        }.filterValues { it.pauseCount > 0 || it.allowedAppCount > 0 }
-    }.getOrDefault(emptyMap())
-}
-
-private fun encodeBreakHistory(values: Map<Long, DailyBreakStats>): String {
-    val json = JSONObject()
-    values.forEach { (day, stats) ->
-        if (stats.pauseCount > 0 || stats.allowedAppCount > 0) {
-            json.put(
-                day.toString(),
-                JSONObject()
-                    .put("pause", stats.pauseCount)
-                    .put("allow", stats.allowedAppCount)
-            )
-        }
-    }
-    return json.toString()
 }
 
 private fun Map<Long, DailyBreakStats>.incrementPause(day: Long): Map<Long, DailyBreakStats> {
@@ -795,82 +502,4 @@ private fun Map<Long, DailyBreakStats>.incrementAllowedApp(day: Long): Map<Long,
     val current = next[day] ?: DailyBreakStats()
     next[day] = current.copy(allowedAppCount = current.allowedAppCount + 1)
     return next.filterKeys { it >= day - 30L }
-}
-
-private fun Map<Long, Map<String, Long>>.totalUsageByPackage(): Map<String, Long> {
-    return values
-        .flatMap { it.entries }
-        .groupBy { it.key }
-        .mapValues { entry -> entry.value.sumOf { it.value } }
-        .filterValues { it > 0L }
-}
-
-private fun decodeDaySchedules(raw: String, fallbackStartHour: Int, fallbackEndHour: Int): Map<Int, DaySchedule> {
-    val fallback = (1..7).associateWith {
-        DaySchedule(fallbackStartHour.coerceIn(0, 23), 0, fallbackEndHour.coerceIn(0, 23), 0)
-    }
-    if (raw.isBlank()) return fallback
-    return runCatching {
-        val json = JSONObject(raw)
-        (1..7).associateWith { day ->
-            val dayJson = json.optJSONObject(day.toString())
-            DaySchedule(
-                startHour = dayJson?.optInt("start", fallbackStartHour)?.coerceIn(0, 23)
-                    ?: fallbackStartHour.coerceIn(0, 23),
-                startMinute = dayJson?.optInt("startMin", 0)?.coerceIn(0, 59) ?: 0,
-                endHour = dayJson?.optInt("end", fallbackEndHour)?.coerceIn(0, 23)
-                    ?: fallbackEndHour.coerceIn(0, 23),
-                endMinute = dayJson?.optInt("endMin", 0)?.coerceIn(0, 59) ?: 0
-            )
-        }
-    }.getOrDefault(fallback)
-}
-
-private fun encodeDaySchedules(values: Map<Int, DaySchedule>): String {
-    val json = JSONObject()
-    (1..7).forEach { day ->
-        val schedule = values[day] ?: DaySchedule()
-        json.put(
-            day.toString(),
-            JSONObject()
-                .put("start", schedule.startHour.coerceIn(0, 23))
-                .put("startMin", schedule.startMinute.coerceIn(0, 59))
-                .put("end", schedule.endHour.coerceIn(0, 23))
-                .put("endMin", schedule.endMinute.coerceIn(0, 59))
-        )
-    }
-    return json.toString()
-}
-
-private fun decodePauseIntervals(raw: String, todayEpochDay: Long): List<PauseInterval> {
-    if (raw.isBlank()) return emptyList()
-    return runCatching {
-        val array = JSONArray(raw)
-        (0 until array.length()).mapNotNull { i ->
-            val obj = array.optJSONObject(i) ?: return@mapNotNull null
-            val start = obj.optLong("start", 0L)
-            val day = Instant.ofEpochMilli(start).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
-            if (day != todayEpochDay) return@mapNotNull null
-            PauseInterval(
-                isLongPause = obj.optBoolean("isLong", false),
-                startMillis = start,
-                endMillis = obj.optLong("end", 0L),
-                packageName = obj.optString("pkg", "")
-            )
-        }
-    }.getOrDefault(emptyList())
-}
-
-private fun encodePauseIntervals(values: List<PauseInterval>): String {
-    val array = JSONArray()
-    values.forEach { interval ->
-        array.put(
-            JSONObject()
-                .put("isLong", interval.isLongPause)
-                .put("start", interval.startMillis)
-                .put("end", interval.endMillis)
-                .put("pkg", interval.packageName)
-        )
-    }
-    return array.toString()
 }

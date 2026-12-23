@@ -26,9 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.devriez.blackwhite.BlackWhiteSettings
-import com.devriez.blackwhite.PauseInterval
 import com.devriez.blackwhite.data.model.AppUsageInterval
+import com.devriez.blackwhite.domain.BlackWhiteSettings
+import com.devriez.blackwhite.domain.PauseInterval
 import com.devriez.blackwhite.util.formatDuration
 import com.devriez.blackwhite.util.formatOpensCount
 import com.devriez.blackwhite.util.formatShortDuration

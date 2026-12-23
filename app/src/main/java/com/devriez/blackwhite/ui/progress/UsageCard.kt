@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -31,9 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
 import com.devriez.blackwhite.data.model.SystemUsageSnapshot
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.devriez.blackwhite.domain.BlackWhiteSettings
 import com.devriez.blackwhite.util.averageUsageOnDays
 import com.devriez.blackwhite.util.averageUsageOnMeasuredDays
 import com.devriez.blackwhite.util.bestBaselineDailyUsage
@@ -45,9 +45,9 @@ import com.devriez.blackwhite.util.measuredUsageEpochDays
 import com.devriez.blackwhite.util.toDisplayedMinuteMillis
 import com.devriez.blackwhite.util.totalUsageByPackage
 import com.devriez.blackwhite.util.withDailyFallback
-import kotlin.math.abs
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 @Composable
 fun UsageCard(
@@ -82,7 +82,10 @@ fun UsageCard(
     val chartDailyUsage = systemUsage.last7DaysDaily.filterKeys { it >= today - 6 }
         .withDailyFallback(history)
     val completed = completedUsage(
-        settings.selectedPackages, chartDailyUsage, installDay, today,
+        settings.selectedPackages,
+        chartDailyUsage,
+        installDay,
+        today,
         archivedDays = if (settings.testStatsEnabled) 0 else settings.archivedDays,
         archivedUsage = if (settings.testStatsEnabled) emptyMap() else settings.archivedUsage
     )
@@ -154,8 +157,11 @@ fun UsageCard(
             totalDelta == 0L -> "В среднем за день $period"
             else -> {
                 val sign = if (totalDelta > 0) "−" else "+"
-                if (abs(averageDelta) < 30_000L) "Менее минуты в день $period"
-                else "$sign${averageDelta.cardDuration()} в день $period"
+                if (abs(averageDelta) < 30_000L) {
+                    "Менее минуты в день $period"
+                } else {
+                    "$sign${averageDelta.cardDuration()} в день $period"
+                }
             }
         }
         Card(
@@ -209,8 +215,11 @@ fun UsageCard(
         if (settings.selectedPackages.isEmpty()) {
             ProgressSection {
                 Text(
-                    if (firstLaunchPreview) "Выбери приложения, чтобы увидеть их использование до ScrollLess."
-                    else "Выбери приложения, и ScrollLess начнет считать время в них.",
+                    if (firstLaunchPreview) {
+                        "Выбери приложения, чтобы увидеть их использование до ScrollLess."
+                    } else {
+                        "Выбери приложения, и ScrollLess начнет считать время в них."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color(0xFF444444)
                 )

@@ -40,7 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.devriez.blackwhite.BlackWhiteSettings
+import com.devriez.blackwhite.domain.BlackWhiteSettings
 import com.devriez.blackwhite.util.remainingLabel
 import kotlin.random.Random
 
